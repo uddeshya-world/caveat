@@ -1,0 +1,21 @@
+title: ACME - LSASS memory access by non-system process
+id: 7c3a1c5e-9b2f-4d0a-8e61-acme00000105
+status: stable
+description: Detects a non-system process opening LSASS with read access (credential dumping). Demo rule.
+author: acme-soc
+date: 2026-07-20
+enabled: true
+logsource:
+  product: windows
+  category: process_access
+detection:
+  selection:
+    TargetImage|endswith: '\lsass.exe'
+    GrantedAccess|contains: ['0x1010', '0x1410', '0x1438']
+  filter_system:
+    SourceUser|startswith: 'NT AUTHORITY\'
+  condition: selection and not filter_system
+level: high
+tags:
+  - attack.credential-access
+  - attack.t1003.001

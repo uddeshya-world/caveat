@@ -1,0 +1,69 @@
+name: Caveat exception gate
+description: Fail a pull request when a Terraform change would break the excuse behind an accepted security risk (waiver, VEX not_affected, suppressed alert).
+author: Uddeshya Kumar
+branding:
+  icon: shield
+  color: orange
+inputs:
+  register:
+    description: Path to the Caveat register (caveat.yaml).
+    default: caveat.yaml
+  tf-plan:
+    description: Plan JSON of the pending change (terraform show -json tfplan). When empty, runs `caveat check` instead of `caveat diff`.
+    default: ""
+  fail-on:
+    description: Lowest severity_if_broken that fails the job.
+    default: high
+  now:
+    description: Fixed evaluation time (RFC 3339). Empty means the runner clock.
+    default: ""
+  version:
+    description: Caveat version to build (a git tag such as v0.1.0, or main).
+    default: v0.1.0
+  build-from-source:
+    description: Build from the action's own checkout instead of `go install` (used by Caveat's CI).
+    default: "false"
+  summary:
+    description: Write the Markdown result to the job summary.
+    default: "true"
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5 # v5.5.0
+      with:
+        go-version: stable
+        cache: false
+    - name: install caveat
+      shell: bash
+      env:
+        CAVEAT_VERSION: ${{ inputs.version }}
+        FROM_SOURCE: ${{ inputs.build-from-source }}
+        ACTION_PATH: ${{ github.action_path }}
+      run: |
+        set -euo pipefail
+        if [ "$FROM_SOURCE" = "true" ]; then
+          (cd "$ACTION_PATH" && go build -o "$RUNNER_TEMP/caveat" ./cmd/caveat)
+        else
+          GOBIN="$RUNNER_TEMP" go install "github.com/uddeshya-world/caveat/cmd/caveat@${CAVEAT_VERSION}"
+        fi
+        "$RUNNER_TEMP/caveat" version
+    - name: caveat
+      shell: bash
+      env:
+        REGISTER: ${{ inputs.register }}
+        TF_PLAN: ${{ inputs.tf-plan }}
+        FAIL_ON: ${{ inputs.fail-on }}
+        NOW: ${{ inputs.now }}
+        SUMMARY: ${{ inputs.summary }}
+      run: |
+        set -uo pipefail
+        args=(-r "$REGISTER" --fail-on "$FAIL_ON")
+        [ -n "$NOW" ] && args+=(--now "$NOW")
+        if [ -n "$TF_PLAN" ]; then
+          "$RUNNER_TEMP/caveat" diff "${args[@]}" --tf-plan "$TF_PLAN" --format md -o "$RUNNER_TEMP/caveat.md"; code=$?
+        else
+          "$RUNNER_TEMP/caveat" check "${args[@]}" --format md > "$RUNNER_TEMP/caveat.md"; code=$?
+        fi
+        cat "$RUNNER_TEMP/caveat.md"
+        if [ "$SUMMARY" = "true" ] && [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then cat "$RUNNER_TEMP/caveat.md" >> "$GITHUB_STEP_SUMMARY"; fi
+        exit $code

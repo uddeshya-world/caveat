@@ -1,0 +1,13 @@
+Caveat
+Copyright 2026 Uddeshya Kumar
+
+This product includes software developed by Uddeshya Kumar in Verdict
+(https://github.com/uddeshya-world/verdict, Apache-2.0): the Kleene
+three-valued truth tables in internal/logic and the OpenVEX document shape.
+
+schema/openvex.schema.json is the OpenVEX 0.2 JSON Schema from
+https://github.com/openvex/spec (Apache-2.0).
+
+examples/demo/evidence/kev.json is the CISA Known Exploited Vulnerabilities
+catalog (catalogVersion 2026.12.10), a U.S. government work published at
+https://www.cisa.gov/known-exploited-vulnerabilities-catalog.

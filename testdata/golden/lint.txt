@@ -1,0 +1,1 @@
+✔ examples/demo/caveat.yaml: 6 exception(s), 8 premise(s), 5 source(s)

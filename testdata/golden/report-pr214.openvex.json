@@ -1,0 +1,39 @@
+{
+  "@context": "https://openvex.dev/ns/v0.2.0",
+  "@id": "https://github.com/uddeshya-world/caveat/openvex/f4ecb29ff131895263943c91b8c6a819",
+  "author": "appsec@acme.example",
+  "role": "caveat re-check of accepted not_affected statements",
+  "timestamp": "2026-12-11T06:00:00Z",
+  "version": 1,
+  "tooling": "caveat/dev",
+  "statements": [
+    {
+      "vulnerability": {
+        "name": "CVE-2021-44228"
+      },
+      "timestamp": "2026-12-11T06:00:00Z",
+      "products": [
+        {
+          "@id": "pkg:oci/orders-api?repository_url=registry.acme.example/orders-api"
+        }
+      ],
+      "status": "under_investigation",
+      "status_notes": "Caveat RA-101 BROKEN: the not_affected justification (vulnerable_code_cannot_be_controlled_by_adversary) no longer stands: aws_lb.partner_dashboard is internet-facing (new in this plan): internal = false (receipt sha256:7c2d717d54445adc8e25852308a31fd30f7823c4804e553279928b8fef394d2e)"
+    },
+    {
+      "vulnerability": {
+        "name": "CVE-2022-42889"
+      },
+      "timestamp": "2026-12-11T06:00:00Z",
+      "products": [
+        {
+          "@id": "pkg:oci/billing-service?repository_url=registry.acme.example/billing-service"
+        }
+      ],
+      "status": "not_affected",
+      "status_notes": "Caveat RA-104: premises hold (receipt sha256:4af5503c9be82def8ca8d75ffebd1438f36e36052d187ea5302be754aaa907e6)",
+      "justification": "vulnerable_code_not_present",
+      "impact_statement": "The image ships commons-text 1.10.0 (fixed)."
+    }
+  ]
+}

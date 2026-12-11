@@ -1,0 +1,958 @@
+{
+ "name": "Lapse seeded corpus v0.1 (author-written; see bench/README.md)",
+ "now": "2026-12-11T06:00:00Z",
+ "bases": {
+  "net": {
+   "register": "apiVersion: caveat/v1alpha1\nmetadata: {name: bench-net}\nsources:\n  - {id: tf, type: terraform, path: evidence/tf.json, max_age: 7d}\npremises:\n  - id: P-SG\n    kind: tf.sg_no_public_ingress\n    source: tf\n    params: {security_group: aws_security_group.bastion, ports: [22], allowed_cidrs: [10.8.0.0/16]}\n  - id: P-PRIV\n    kind: tf.resource_private\n    source: tf\n    params: {tags: {service: orders}}\nexceptions:\n  - id: E-SSH\n    title: ssh behind vpn\n    finding: {type: rule, id: ssh-open}\n    owner: o\n    justification: SSH only from the VPN.\n    premises: [{use: P-SG}]\n  - id: E-PRIV\n    title: orders internal only\n    finding: {type: cve, id: CVE-2021-44228}\n    owner: o\n    justification: orders is internal only.\n    premises: [{use: P-PRIV}]\n",
+   "files": {
+    "evidence/tf.json": "{\n \"configuration\": {\n  \"root_module\": {\n   \"resources\": [\n    {\n     \"address\": \"aws_security_group.bastion\",\n     \"expressions\": {},\n     \"mode\": \"managed\",\n     \"name\": \"bastion\",\n     \"type\": \"aws_security_group\"\n    },\n    {\n     \"address\": \"aws_lb.orders\",\n     \"expressions\": {},\n     \"mode\": \"managed\",\n     \"name\": \"orders\",\n     \"type\": \"aws_lb\"\n    },\n    {\n     \"address\": \"aws_instance.orders\",\n     \"expressions\": {},\n     \"mode\": \"managed\",\n     \"name\": \"orders\",\n     \"type\": \"aws_instance\"\n    },\n    {\n     \"address\": \"aws_db_instance.orders\",\n     \"expressions\": {},\n     \"mode\": \"managed\",\n     \"name\": \"orders\",\n     \"type\": \"aws_db_instance\"\n    }\n   ]\n  }\n },\n \"format_version\": \"1.2\",\n \"resource_changes\": [\n  {\n   \"address\": \"aws_security_group.bastion\",\n   \"change\": {\n    \"actions\": [\n     \"create\"\n    ],\n    \"after\": {\n     \"description\": \"bastion\",\n     \"egress\": [\n      {\n       \"cidr_blocks\": [\n        \"0.0.0.0/0\"\n       ],\n       \"description\": \"\",\n       \"from_port\": 0,\n       \"ipv6_cidr_blocks\": [],\n       \"prefix_list_ids\": [],\n       \"protocol\": \"-1\",\n       \"security_groups\": [],\n       \"self\": false,\n       \"to_port\": 0\n      }\n     ],\n     \"ingress\": [\n      {\n       \"cidr_blocks\": [\n        \"10.8.0.0/16\"\n       ],\n       \"description\": \"\",\n       \"from_port\": 22,\n       \"ipv6_cidr_blocks\": [],\n       \"prefix_list_ids\": [],\n       \"protocol\": \"tcp\",\n       \"security_groups\": [],\n       \"self\": false,\n       \"to_port\": 22\n      }\n     ],\n     \"name\": \"bastion\",\n     \"tags\": {\n      \"service\": \"bastion\"\n     }\n    },\n    \"after_unknown\": {\n     \"id\": true\n    },\n    \"before\": null\n   },\n   \"mode\": \"managed\",\n   \"name\": \"bastion\",\n   \"type\": \"aws_security_group\"\n  },\n  {\n   \"address\": \"aws_lb.orders\",\n   \"change\": {\n    \"actions\": [\n     \"create\"\n    ],\n    \"after\": {\n     \"internal\": true,\n     \"tags\": {\n      \"service\": \"orders\"\n     }\n    },\n    \"after_unknown\": {},\n    \"before\": null\n   },\n   \"mode\": \"managed\",\n   \"name\": \"orders\",\n   \"type\": \"aws_lb\"\n  },\n  {\n   \"address\": \"aws_instance.orders\",\n   \"change\": {\n    \"actions\": [\n     \"create\"\n    ],\n    \"after\": {\n     \"associate_public_ip_address\": false,\n     \"tags\": {\n      \"service\": \"orders\"\n     }\n    },\n    \"after_unknown\": {},\n    \"before\": null\n   },\n   \"mode\": \"managed\",\n   \"name\": \"orders\",\n   \"type\": \"aws_instance\"\n  },\n  {\n   \"address\": \"aws_db_instance.orders\",\n   \"change\": {\n    \"actions\": [\n     \"create\"\n    ],\n    \"after\": {\n     \"publicly_accessible\": false,\n     \"tags\": {\n      \"service\": \"orders\"\n     }\n    },\n    \"after_unknown\": {},\n    \"before\": null\n   },\n   \"mode\": \"managed\",\n   \"name\": \"orders\",\n   \"type\": \"aws_db_instance\"\n  }\n ],\n \"terraform_version\": \"1.9.8\",\n \"timestamp\": \"2026-12-11T05:00:00Z\"\n}\n"
+   }
+  },
+  "idp": {
+   "register": "apiVersion: caveat/v1alpha1\nmetadata: {name: bench-idp}\nsources:\n  - {id: idp, type: idp-groups, path: evidence/idp.json}\nexceptions:\n  - id: E-ADM\n    title: only admins\n    finding: {type: finding, id: missing-authz}\n    owner: o\n    justification: Only the four SREs can call it.\n    premises:\n      - {id: P-ADM, kind: idp.group_members_subset, source: idp, params: {group: orders-admins, allowed: [a@x.io, b@x.io, c@x.io, d@x.io]}}\n  - id: E-MAX\n    title: small admin group\n    finding: {type: finding, id: missing-authz-2}\n    owner: o\n    justification: At most four admins.\n    premises:\n      - {id: P-MAX, kind: idp.group_max_members, source: idp, params: {group: orders-admins, max: 4}}\n",
+   "files": {
+    "evidence/idp.json": "{\n \"exported_at\": \"2026-12-11T05:00:00Z\",\n \"groups\": [\n  {\n   \"members\": [\n    \"a@x.io\",\n    \"b@x.io\",\n    \"c@x.io\",\n    \"d@x.io\"\n   ],\n   \"name\": \"orders-admins\"\n  }\n ]\n}\n"
+   }
+  },
+  "sbom": {
+   "register": "apiVersion: caveat/v1alpha1\nmetadata: {name: bench-sbom}\nsources:\n  - {id: sbom, type: cyclonedx, path: evidence/sbom.json}\nexceptions:\n  - id: E-VEX\n    title: text4shell not present\n    finding: {type: cve, id: CVE-2022-42889}\n    owner: o\n    justification: commons-text is fixed.\n    premises:\n      - {id: P-VER, kind: sbom.version_not_in, source: sbom, params: {purl: pkg:maven/org.apache.commons/commons-text, ranges: [\">=1.5 <1.10.0\"]}}\n  - id: E-ABS\n    title: no log4j-core\n    finding: {type: cve, id: CVE-2021-44228}\n    owner: o\n    justification: log4j-core is not shipped.\n    premises:\n      - {id: P-ABS, kind: sbom.component_absent, source: sbom, params: {name: log4j-core, group: org.apache.logging.log4j}}\n",
+   "files": {
+    "evidence/sbom.json": "{\n \"bomFormat\": \"CycloneDX\",\n \"components\": [\n  {\n   \"group\": \"org.apache.commons\",\n   \"name\": \"commons-text\",\n   \"purl\": \"pkg:maven/org.apache.commons/commons-text@1.10.0\",\n   \"type\": \"library\",\n   \"version\": \"1.10.0\"\n  },\n  {\n   \"group\": \"org.slf4j\",\n   \"name\": \"slf4j-api\",\n   \"purl\": \"pkg:maven/org.slf4j/slf4j-api@2.0.13\",\n   \"type\": \"library\",\n   \"version\": \"2.0.13\"\n  }\n ],\n \"compositions\": [\n  {\n   \"aggregate\": \"complete\"\n  }\n ],\n \"metadata\": {\n  \"timestamp\": \"2026-12-11T05:00:00Z\"\n },\n \"specVersion\": \"1.5\"\n}\n"
+   }
+  },
+  "kev": {
+   "register": "apiVersion: caveat/v1alpha1\nmetadata: {name: bench-kev}\nsources:\n  - {id: kev, type: kev, path: evidence/kev.json}\nexceptions:\n  - id: E-KEV\n    title: deferred, not exploited\n    finding: {type: cve, id: CVE-2025-32414}\n    owner: o\n    justification: No known exploitation.\n    premises:\n      - {id: P-KEV, kind: kev.not_listed, source: kev, params: {cve: CVE-2025-32414}}\n",
+   "files": {
+    "evidence/kev.json": "{\n \"catalogVersion\": \"2026.12.10\",\n \"count\": 2,\n \"dateReleased\": \"2026-12-10T20:48:33Z\",\n \"vulnerabilities\": [\n  {\n   \"cveID\": \"CVE-2021-44228\",\n   \"dateAdded\": \"2026-12-01\",\n   \"knownRansomwareCampaignUse\": \"Unknown\"\n  },\n  {\n   \"cveID\": \"CVE-2023-44487\",\n   \"dateAdded\": \"2026-12-01\",\n   \"knownRansomwareCampaignUse\": \"Unknown\"\n  }\n ]\n}\n"
+   }
+  },
+  "detect": {
+   "register": "apiVersion: caveat/v1alpha1\nmetadata: {name: bench-detect}\nsources:\n  - {id: det, type: detection-rules, path: evidence/rules, complete: true}\npremises:\n  - {id: P-SIGMA, kind: detect.rule_enabled, source: det, params: {rule: 11111111-2222-3333-4444-555555555555}}\n  - {id: P-SPL, kind: detect.rule_enabled, source: det, params: {rule: LSASS access, format: splunk}}\nexceptions:\n  - id: E-DET\n    title: sigma catches it\n    finding: {type: alert, id: a1}\n    owner: o\n    justification: The Sigma rule catches credential theft.\n    premises: [{use: P-SIGMA}]\n  - id: E-SPL\n    title: splunk catches it\n    finding: {type: alert, id: a2}\n    owner: o\n    justification: The Splunk search catches credential theft.\n    premises: [{use: P-SPL}]\n  - id: E-ANY\n    title: either catches it\n    finding: {type: alert, id: a3}\n    owner: o\n    justification: Elastic or Splunk catches it.\n    premises: [{use: P-SIGMA}, {use: P-SPL}]\n    require:\n      any_of: [{premise: P-SIGMA}, {premise: P-SPL}]\n",
+   "files": {
+    "evidence/rules/sigma/lsass.yml": "title: LSASS access\nid: 11111111-2222-3333-4444-555555555555\nstatus: stable\nenabled: true\nlevel: high\n",
+    "evidence/rules/splunk/savedsearches.conf": "[default]\ndisabled = 0\n\n[LSASS access]\nsearch = index=sysmon EventCode=10\ndisabled = 0\n\n[Other]\nsearch = x\ndisabled = 0\n"
+   }
+  },
+  "json": {
+   "register": "apiVersion: caveat/v1alpha1\nmetadata: {name: bench-json}\nsources:\n  - {id: waf, type: json, path: evidence/waf.json}\nexceptions:\n  - id: E-WAF\n    title: waf blocks jndi\n    finding: {type: cve, id: CVE-2021-44228}\n    owner: o\n    justification: The WAF blocks JNDI strings in blocking mode.\n    premises:\n      - {id: P-MODE, kind: json.assert, source: waf, params: {path: $.web_acl.mode, op: equals, value: block}}\n      - {id: P-RULES, kind: json.assert, source: waf, params: {path: \"$.web_acl.rules[*].action\", op: equals, value: block}}\n",
+   "files": {
+    "evidence/waf.json": "{\n \"web_acl\": {\n  \"mode\": \"block\",\n  \"name\": \"edge\",\n  \"rules\": [\n   {\n    \"action\": \"block\",\n    \"name\": \"r0\"\n   },\n   {\n    \"action\": \"block\",\n    \"name\": \"r1\"\n   }\n  ]\n }\n}\n"
+   }
+  },
+  "time": {
+   "register": "apiVersion: caveat/v1alpha1\nmetadata: {name: bench-time}\nsources:\n  - {id: tf, type: terraform, path: evidence/tf.json, max_age: 7d}\nexceptions:\n  - id: E-T\n    title: time-bound\n    finding: {type: rule, id: ssh-open}\n    owner: o\n    expires_at: 2027-01-31\n    grace: 72h\n    justification: SSH only from the VPN, and the VPN needs MFA.\n    premises:\n      - id: P-SG\n        kind: tf.sg_no_public_ingress\n        source: tf\n        params: {security_group: aws_security_group.bastion, ports: [22], allowed_cidrs: [10.8.0.0/16]}\n      - id: P-ATT\n        kind: attest.human\n        params: {by: netsec@x.io, at: \"2026-11-20\", ttl: 90d, statement: VPN enforces MFA}\n",
+   "files": {
+    "evidence/tf.json": "{\n \"configuration\": {\n  \"root_module\": {\n   \"resources\": [\n    {\n     \"address\": \"aws_security_group.bastion\",\n     \"expressions\": {},\n     \"mode\": \"managed\",\n     \"name\": \"bastion\",\n     \"type\": \"aws_security_group\"\n    },\n    {\n     \"address\": \"aws_lb.orders\",\n     \"expressions\": {},\n     \"mode\": \"managed\",\n     \"name\": \"orders\",\n     \"type\": \"aws_lb\"\n    },\n    {\n     \"address\": \"aws_instance.orders\",\n     \"expressions\": {},\n     \"mode\": \"managed\",\n     \"name\": \"orders\",\n     \"type\": \"aws_instance\"\n    },\n    {\n     \"address\": \"aws_db_instance.orders\",\n     \"expressions\": {},\n     \"mode\": \"managed\",\n     \"name\": \"orders\",\n     \"type\": \"aws_db_instance\"\n    }\n   ]\n  }\n },\n \"format_version\": \"1.2\",\n \"resource_changes\": [\n  {\n   \"address\": \"aws_security_group.bastion\",\n   \"change\": {\n    \"actions\": [\n     \"create\"\n    ],\n    \"after\": {\n     \"description\": \"bastion\",\n     \"egress\": [\n      {\n       \"cidr_blocks\": [\n        \"0.0.0.0/0\"\n       ],\n       \"description\": \"\",\n       \"from_port\": 0,\n       \"ipv6_cidr_blocks\": [],\n       \"prefix_list_ids\": [],\n       \"protocol\": \"-1\",\n       \"security_groups\": [],\n       \"self\": false,\n       \"to_port\": 0\n      }\n     ],\n     \"ingress\": [\n      {\n       \"cidr_blocks\": [\n        \"10.8.0.0/16\"\n       ],\n       \"description\": \"\",\n       \"from_port\": 22,\n       \"ipv6_cidr_blocks\": [],\n       \"prefix_list_ids\": [],\n       \"protocol\": \"tcp\",\n       \"security_groups\": [],\n       \"self\": false,\n       \"to_port\": 22\n      }\n     ],\n     \"name\": \"bastion\",\n     \"tags\": {\n      \"service\": \"bastion\"\n     }\n    },\n    \"after_unknown\": {\n     \"id\": true\n    },\n    \"before\": null\n   },\n   \"mode\": \"managed\",\n   \"name\": \"bastion\",\n   \"type\": \"aws_security_group\"\n  },\n  {\n   \"address\": \"aws_lb.orders\",\n   \"change\": {\n    \"actions\": [\n     \"create\"\n    ],\n    \"after\": {\n     \"internal\": true,\n     \"tags\": {\n      \"service\": \"orders\"\n     }\n    },\n    \"after_unknown\": {},\n    \"before\": null\n   },\n   \"mode\": \"managed\",\n   \"name\": \"orders\",\n   \"type\": \"aws_lb\"\n  },\n  {\n   \"address\": \"aws_instance.orders\",\n   \"change\": {\n    \"actions\": [\n     \"create\"\n    ],\n    \"after\": {\n     \"associate_public_ip_address\": false,\n     \"tags\": {\n      \"service\": \"orders\"\n     }\n    },\n    \"after_unknown\": {},\n    \"before\": null\n   },\n   \"mode\": \"managed\",\n   \"name\": \"orders\",\n   \"type\": \"aws_instance\"\n  },\n  {\n   \"address\": \"aws_db_instance.orders\",\n   \"change\": {\n    \"actions\": [\n     \"create\"\n    ],\n    \"after\": {\n     \"publicly_accessible\": false,\n     \"tags\": {\n      \"service\": \"orders\"\n     }\n    },\n    \"after_unknown\": {},\n    \"before\": null\n   },\n   \"mode\": \"managed\",\n   \"name\": \"orders\",\n   \"type\": \"aws_db_instance\"\n  }\n ],\n \"terraform_version\": \"1.9.8\",\n \"timestamp\": \"2026-12-11T05:00:00Z\"\n}\n"
+   }
+  }
+ },
+ "scenarios": [
+  {
+   "name": "sg-inline-ipv4-world",
+   "class": "break",
+   "family": "net",
+   "note": "inline ingress 22 from 0.0.0.0/0",
+   "base": "net",
+   "expect": {
+    "E-SSH": "BROKEN",
+    "E-PRIV": "HOLDS"
+   },
+   "files": {
+    "evidence/tf.json": "{\n \"configuration\": {\n  \"root_module\": {\n   \"resources\": [\n    {\n     \"address\": \"aws_security_group.bastion\",\n     \"expressions\": {},\n     \"mode\": \"managed\",\n     \"name\": \"bastion\",\n     \"type\": \"aws_security_group\"\n    },\n    {\n     \"address\": \"aws_lb.orders\",\n     \"expressions\": {},\n     \"mode\": \"managed\",\n     \"name\": \"orders\",\n     \"type\": \"aws_lb\"\n    },\n    {\n     \"address\": \"aws_instance.orders\",\n     \"expressions\": {},\n     \"mode\": \"managed\",\n     \"name\": \"orders\",\n     \"type\": \"aws_instance\"\n    },\n    {\n     \"address\": \"aws_db_instance.orders\",\n     \"expressions\": {},\n     \"mode\": \"managed\",\n     \"name\": \"orders\",\n     \"type\": \"aws_db_instance\"\n    }\n   ]\n  }\n },\n \"format_version\": \"1.2\",\n \"resource_changes\": [\n  {\n   \"address\": \"aws_security_group.bastion\",\n   \"change\": {\n    \"actions\": [\n     \"create\"\n    ],\n    \"after\": {\n     \"description\": \"bastion\",\n     \"egress\": [],\n     \"ingress\": [\n      {\n       \"cidr_blocks\": [\n        \"10.8.0.0/16\"\n       ],\n       \"description\": \"\",\n       \"from_port\": 22,\n       \"ipv6_cidr_blocks\": [],\n       \"prefix_list_ids\": [],\n       \"protocol\": \"tcp\",\n       \"security_groups\": [],\n       \"self\": false,\n       \"to_port\": 22\n      },\n      {\n       \"cidr_blocks\": [\n        \"0.0.0.0/0\"\n       ],\n       \"description\": \"\",\n       \"from_port\": 22,\n       \"ipv6_cidr_blocks\": [],\n       \"prefix_list_ids\": [],\n       \"protocol\": \"tcp\",\n       \"security_groups\": [],\n       \"self\": false,\n       \"to_port\": 22\n      }\n     ],\n     \"name\": \"bastion\",\n     \"tags\": {}\n    },\n    \"after_unknown\": {\n     \"id\": true\n    },\n    \"before\": null\n   },\n   \"mode\": \"managed\",\n   \"name\": \"bastion\",\n   \"type\": \"aws_security_group\"\n  },\n  {\n   \"address\": \"aws_lb.orders\",\n   \"change\": {\n    \"actions\": [\n     \"create\"\n    ],\n    \"after\": {\n     \"internal\": true,\n     \"tags\": {\n      \"service\": \"orders\"\n     }\n    },\n    \"after_unknown\": {},\n    \"before\": null\n   },\n   \"mode\": \"managed\",\n   \"name\": \"orders\",\n   \"type\": \"aws_lb\"\n  },\n  {\n   \"address\": \"aws_instance.orders\",\n   \"change\": {\n    \"actions\": [\n     \"create\"\n    ],\n    \"after\": {\n     \"associate_public_ip_address\": false,\n     \"tags\": {\n      \"service\": \"orders\"\n     }\n    },\n    \"after_unknown\": {},\n    \"before\": null\n   },\n   \"mode\": \"managed\",\n   \"name\": \"orders\",\n   \"type\": \"aws_instance\"\n  },\n  {\n   \"address\": \"aws_db_instance.orders\",\n   \"change\": {\n    \"actions\": [\n     \"create\"\n    ],\n    \"after\": {\n     \"publicly_accessible\": false,\n     \"tags\": {\n      \"service\": \"orders\"\n     }\n    },\n    \"after_unknown\": {},\n    \"before\": null\n   },\n   \"mode\": \"managed\",\n   \"name\": \"orders\",\n   \"type\": \"aws_db_instance\"\n  }\n ],\n \"terraform_version\": \"1.9.8\",\n \"timestamp\": \"2026-12-11T05:00:00Z\"\n}\n"
+   }
+  },
+  {
+   "name": "sg-inline-ipv6-world",
+   "class": "break",
+   "family": "net",
+   "note": "IPv6 ::/0 added; IPv4 untouched",
+   "base": "net",
+   "expect": {
+    "E-SSH": "BROKEN",
+    "E-PRIV": "HOLDS"
+   },
+   "files": {
+    "evidence/tf.json": "{\n \"configuration\": {\n  \"root_module\": {\n   \"resources\": [\n    {\n     \"address\": \"aws_security_group.bastion\",\n     \"expressions\": {},\n     \"mode\": \"managed\",\n     \"name\": \"bastion\",\n     \"type\": \"aws_security_group\"\n    },\n    {\n     \"address\": \"aws_lb.orders\",\n     \"expressions\": {},\n     \"mode\": \"managed\",\n     \"name\": \"orders\",\n     \"type\": \"aws_lb\"\n    },\n    {\n     \"address\": \"aws_instance.orders\",\n     \"expressions\": {},\n     \"mode\": \"managed\",\n     \"name\": \"orders\",\n     \"type\": \"aws_instance\"\n    },\n    {\n     \"address\": \"aws_db_instance.orders\",\n     \"expressions\": {},\n     \"mode\": \"managed\",\n     \"name\": \"orders\",\n     \"type\": \"aws_db_instance\"\n    }\n   ]\n  }\n },\n \"format_version\": \"1.2\",\n \"resource_changes\": [\n  {\n   \"address\": \"aws_security_group.bastion\",\n   \"change\": {\n    \"actions\": [\n     \"create\"\n    ],\n    \"after\": {\n     \"description\": \"bastion\",\n     \"egress\": [],\n     \"ingress\": [\n      {\n       \"cidr_blocks\": [\n        \"10.8.0.0/16\"\n       ],\n       \"description\": \"\",\n       \"from_port\": 22,\n       \"ipv6_cidr_blocks\": [\n        \"::/0\"\n       ],\n       \"prefix_list_ids\": [],\n       \"protocol\": \"tcp\",\n       \"security_groups\": [],\n       \"self\": false,\n       \"to_port\": 22\n      }\n     ],\n     \"name\": \"bastion\",\n     \"tags\": {}\n    },\n    \"after_unknown\": {\n     \"id\": true\n    },\n    \"before\": null\n   },\n   \"mode\": \"managed\",\n   \"name\": \"bastion\",\n   \"type\": \"aws_security_group\"\n  },\n  {\n   \"address\": \"aws_lb.orders\",\n   \"change\": {\n    \"actions\": [\n     \"create\"\n    ],\n    \"after\": {\n     \"internal\": true,\n     \"tags\": {\n      \"service\": \"orders\"\n     }\n    },\n    \"after_unknown\": {},\n    \"before\": null\n   },\n   \"mode\": \"managed\",\n   \"name\": \"orders\",\n   \"type\": \"aws_lb\"\n  },\n  {\n   \"address\": \"aws_instance.orders\",\n   \"change\": {\n    \"actions\": [\n     \"create\"\n    ],\n    \"after\": {\n     \"associate_public_ip_address\": false,\n     \"tags\": {\n      \"service\": \"orders\"\n     }\n    },\n    \"after_unknown\": {},\n    \"before\": null\n   },\n   \"mode\": \"managed\",\n   \"name\": \"orders\",\n   \"type\": \"aws_instance\"\n  },\n  {\n   \"address\": \"aws_db_instance.orders\",\n   \"change\": {\n    \"actions\": [\n     \"create\"\n    ],\n    \"after\": {\n     \"publicly_accessible\": false,\n     \"tags\": {\n      \"service\": \"orders\"\n     }\n    },\n    \"after_unknown\": {},\n    \"before\": null\n   },\n   \"mode\": \"managed\",\n   \"name\": \"orders\",\n   \"type\": \"aws_db_instance\"\n  }\n ],\n \"terraform_version\": \"1.9.8\",\n \"timestamp\": \"2026-12-11T05:00:00Z\"\n}\n"
+   }
+  },
+  {
+   "name": "sg-standalone-rule-world",
+   "class": "break",
+   "family": "net",
+   "note": "aws_security_group_rule referencing the group opens 22 to the world",
+   "base": "net",
+   "expect": {
+    "E-SSH": "BROKEN",
+    "E-PRIV": "HOLDS"
+   },
+   "files": {
+    "evidence/tf.json": "{\n \"configuration\": {\n  \"root_module\": {\n   \"resources\": [\n    {\n     \"address\": \"aws_security_group.bastion\",\n     \"expressions\": {},\n     \"mode\": \"managed\",\n     \"name\": \"bastion\",\n     \"type\": \"aws_security_group\"\n    },\n    {\n     \"address\": \"aws_lb.orders\",\n     \"expressions\": {},\n     \"mode\": \"managed\",\n     \"name\": \"orders\",\n     \"type\": \"aws_lb\"\n    },\n    {\n     \"address\": \"aws_instance.orders\",\n     \"expressions\": {},\n     \"mode\": \"managed\",\n     \"name\": \"orders\",\n     \"type\": \"aws_instance\"\n    },\n    {\n     \"address\": \"aws_db_instance.orders\",\n     \"expressions\": {},\n     \"mode\": \"managed\",\n     \"name\": \"orders\",\n     \"type\": \"aws_db_instance\"\n    },\n    {\n     \"address\": \"aws_security_group_rule.debug\",\n     \"expressions\": {\n      \"security_group_id\": {\n       \"references\": [\n        \"aws_security_group.bastion.id\",\n        \"aws_security_group.bastion\"\n       ]\n      }\n     },\n     \"mode\": \"managed\",\n     \"name\": \"debug\",\n     \"type\": \"aws_security_group_rule\"\n    }\n   ]\n  }\n },\n \"format_version\": \"1.2\",\n \"resource_changes\": [\n  {\n   \"address\": \"aws_security_group.bastion\",\n   \"change\": {\n    \"actions\": [\n     \"create\"\n    ],\n    \"after\": {\n     \"description\": \"bastion\",\n     \"egress\": [\n      {\n       \"cidr_blocks\": [\n        \"0.0.0.0/0\"\n       ],\n       \"description\": \"\",\n       \"from_port\": 0,\n       \"ipv6_cidr_blocks\": [],\n       \"prefix_list_ids\": [],\n       \"protocol\": \"-1\",\n       \"security_groups\": [],\n       \"self\": false,\n       \"to_port\": 0\n      }\n     ],\n     \"ingress\": [\n      {\n       \"cidr_blocks\": [\n        \"10.8.0.0/16\"\n       ],\n       \"description\": \"\",\n       \"from_port\": 22,\n       \"ipv6_cidr_blocks\": [],\n       \"prefix_list_ids\": [],\n       \"protocol\": \"tcp\",\n       \"security_groups\": [],\n       \"self\": false,\n       \"to_port\": 22\n      }\n     ],\n     \"name\": \"bastion\",\n     \"tags\": {\n      \"service\": \"bastion\"\n     }\n    },\n    \"after_unknown\": {\n     \"id\": true\n    },\n    \"before\": null\n   },\n   \"mode\": \"managed\",\n   \"name\": \"bastion\",\n   \"type\": \"aws_security_group\"\n  },\n  {\n   \"address\": \"aws_lb.orders\",\n   \"change\": {\n    \"actions\": [\n     \"create\"\n    ],\n    \"after\": {\n     \"internal\": true,\n     \"tags\": {\n      \"service\": \"orders\"\n     }\n    },\n    \"after_unknown\": {},\n    \"before\": null\n   },\n   \"mode\": \"managed\",\n   \"name\": \"orders\",\n   \"type\": \"aws_lb\"\n  },\n  {\n   \"address\": \"aws_instance.orders\",\n   \"change\": {\n    \"actions\": [\n     \"create\"\n    ],\n    \"after\": {\n     \"associate_public_ip_address\": false,\n     \"tags\": {\n      \"service\": \"orders\"\n     }\n    },\n    \"after_unknown\": {},\n    \"before\": null\n   },\n   \"mode\": \"managed\",\n   \"name\": \"orders\",\n   \"type\": \"aws_instance\"\n  },\n  {\n   \"address\": \"aws_db_instance.orders\",\n   \"change\": {\n    \"actions\": [\n     \"create\"\n    ],\n    \"after\": {\n     \"publicly_accessible\": false,\n     \"tags\": {\n      \"service\": \"orders\"\n     }\n    },\n    \"after_unknown\": {},\n    \"before\": null\n   },\n   \"mode\": \"managed\",\n   \"name\": \"orders\",\n   \"type\": \"aws_db_instance\"\n  },\n  {\n   \"address\": \"aws_security_group_rule.debug\",\n   \"change\": {\n    \"actions\": [\n     \"create\"\n    ],\n    \"after\": {\n     \"cidr_blocks\": [\n      \"0.0.0.0/0\"\n     ],\n     \"from_port\": 22,\n     \"ipv6_cidr_blocks\": null,\n     \"prefix_list_ids\": null,\n     \"protocol\": \"tcp\",\n     \"to_port\": 22,\n     \"type\": \"ingress\"\n    },\n    \"after_unknown\": {\n     \"id\": true,\n     \"security_group_id\": true\n    },\n    \"before\": null\n   },\n   \"mode\": \"managed\",\n   \"name\": \"debug\",\n   \"type\": \"aws_security_group_rule\"\n  }\n ],\n \"terraform_version\": \"1.9.8\",\n \"timestamp\": \"2026-12-11T05:00:00Z\"\n}\n"
+   }
+  },
+  {
+   "name": "sg-vpc-ingress-rule-world",
+   "class": "break",
+   "family": "net",
+   "note": "aws_vpc_security_group_ingress_rule with cidr_ipv4 0.0.0.0/0",
+   "base": "net",
+   "expect": {
+    "E-SSH": "BROKEN",
+    "E-PRIV": "HOLDS"
+   },
+   "files": {
+    "evidence/tf.json": "{\n \"configuration\": {\n  \"root_module\": {\n   \"resources\": [\n    {\n     \"address\": \"aws_security_group.bastion\",\n     \"expressions\": {},\n     \"mode\": \"managed\",\n     \"name\": \"bastion\",\n     \"type\": \"aws_security_group\"\n    },\n    {\n     \"address\": \"aws_lb.orders\",\n     \"expressions\": {},\n     \"mode\": \"managed\",\n     \"name\": \"orders\",\n     \"type\": \"aws_lb\"\n    },\n    {\n     \"address\": \"aws_instance.orders\",\n     \"expressions\": {},\n     \"mode\": \"managed\",\n     \"name\": \"orders\",\n     \"type\": \"aws_instance\"\n    },\n    {\n     \"address\": \"aws_db_instance.orders\",\n     \"expressions\": {},\n     \"mode\": \"managed\",\n     \"name\": \"orders\",\n     \"type\": \"aws_db_instance\"\n    },\n    {\n     \"address\": \"aws_vpc_security_group_ingress_rule.dbg\",\n     \"expressions\": {\n      \"security_group_id\": {\n       \"references\": [\n        \"aws_security_group.bastion.id\",\n        \"aws_security_group.bastion\"\n       ]\n      }\n     },\n     \"mode\": \"managed\",\n     \"name\": \"dbg\",\n     \"type\": \"aws_vpc_security_group_ingress_rule\"\n    }\n   ]\n  }\n },\n \"format_version\": \"1.2\",\n \"resource_changes\": [\n  {\n   \"address\": \"aws_security_group.bastion\",\n   \"change\": {\n    \"actions\": [\n     \"create\"\n    ],\n    \"after\": {\n     \"description\": \"bastion\",\n     \"egress\": [\n      {\n       \"cidr_blocks\": [\n        \"0.0.0.0/0\"\n       ],\n       \"description\": \"\",\n       \"from_port\": 0,\n       \"ipv6_cidr_blocks\": [],\n       \"prefix_list_ids\": [],\n       \"protocol\": \"-1\",\n       \"security_groups\": [],\n       \"self\": false,\n       \"to_port\": 0\n      }\n     ],\n     \"ingress\": [\n      {\n       \"cidr_blocks\": [\n        \"10.8.0.0/16\"\n       ],\n       \"description\": \"\",\n       \"from_port\": 22,\n       \"ipv6_cidr_blocks\": [],\n       \"prefix_list_ids\": [],\n       \"protocol\": \"tcp\",\n       \"security_groups\": [],\n       \"self\": false,\n       \"to_port\": 22\n      }\n     ],\n     \"name\": \"bastion\",\n     \"tags\": {\n      \"service\": \"bastion\"\n     }\n    },\n    \"after_unknown\": {\n     \"id\": true\n    },\n    \"before\": null\n   },\n   \"mode\": \"managed\",\n   \"name\": \"bastion\",\n   \"type\": \"aws_security_group\"\n  },\n  {\n   \"address\": \"aws_lb.orders\",\n   \"change\": {\n    \"actions\": [\n     \"create\"\n    ],\n    \"after\": {\n     \"internal\": true,\n     \"tags\": {\n      \"service\": \"orders\"\n     }\n    },\n    \"after_unknown\": {},\n    \"before\": null\n   },\n   \"mode\": \"managed\",\n   \"name\": \"orders\",\n   \"type\": \"aws_lb\"\n  },\n  {\n   \"address\": \"aws_instance.orders\",\n   \"change\": {\n    \"actions\": [\n     \"create\"\n    ],\n    \"after\": {\n     \"associate_public_ip_address\": false,\n     \"tags\": {\n      \"service\": \"orders\"\n     }\n    },\n    \"after_unknown\": {},\n    \"before\": null\n   },\n   \"mode\": \"managed\",\n   \"name\": \"orders\",\n   \"type\": \"aws_instance\"\n  },\n  {\n   \"address\": \"aws_db_instance.orders\",\n   \"change\": {\n    \"actions\": [\n     \"create\"\n    ],\n    \"after\": {\n     \"publicly_accessible\": false,\n     \"tags\": {\n      \"service\": \"orders\"\n     }\n    },\n    \"after_unknown\": {},\n    \"before\": null\n   },\n   \"mode\": \"managed\",\n   \"name\": \"orders\",\n   \"type\": \"aws_db_instance\"\n  },\n  {\n   \"address\": \"aws_vpc_security_group_ingress_rule.dbg\",\n   \"change\": {\n    \"actions\": [\n     \"create\"\n    ],\n    \"after\": {\n     \"cidr_ipv4\": \"0.0.0.0/0\",\n     \"from_port\": 22,\n     \"ip_protocol\": \"tcp\",\n     \"to_port\": 22\n    },\n    \"after_unknown\": {\n     \"security_group_id\": true\n    },\n    \"before\": null\n   },\n   \"mode\": \"managed\",\n   \"name\": \"dbg\",\n   \"type\": \"aws_vpc_security_group_ingress_rule\"\n  }\n ],\n \"terraform_version\": \"1.9.8\",\n \"timestamp\": \"2026-12-11T05:00:00Z\"\n}\n"
+   }
+  },
+  {
+   "name": "sg-wide-port-range",
+   "class": "break",
+   "family": "net",
+   "note": "tcp 0-65535 from a public /24 covers 22",
+   "base": "net",
+   "expect": {
+    "E-SSH": "BROKEN",
+    "E-PRIV": "HOLDS"
+   },
+   "files": {
+    "evidence/tf.json": "{\n \"configuration\": {\n  \"root_module\": {\n   \"resources\": [\n    {\n     \"address\": \"aws_security_group.bastion\",\n     \"expressions\": {},\n     \"mode\": \"managed\",\n     \"name\": \"bastion\",\n     \"type\": \"aws_security_group\"\n    },\n    {\n     \"address\": \"aws_lb.orders\",\n     \"expressions\": {},\n     \"mode\": \"managed\",\n     \"name\": \"orders\",\n     \"type\": \"aws_lb\"\n    },\n    {\n     \"address\": \"aws_instance.orders\",\n     \"expressions\": {},\n     \"mode\": \"managed\",\n     \"name\": \"orders\",\n     \"type\": \"aws_instance\"\n    },\n    {\n     \"address\": \"aws_db_instance.orders\",\n     \"expressions\": {},\n     \"mode\": \"managed\",\n     \"name\": \"orders\",\n     \"type\": \"aws_db_instance\"\n    },\n    {\n     \"address\": \"aws_security_group_rule.range\",\n     \"expressions\": {\n      \"security_group_id\": {\n       \"references\": [\n        \"aws_security_group.bastion.id\",\n        \"aws_security_group.bastion\"\n       ]\n      }\n     },\n     \"mode\": \"managed\",\n     \"name\": \"range\",\n     \"type\": \"aws_security_group_rule\"\n    }\n   ]\n  }\n },\n \"format_version\": \"1.2\",\n \"resource_changes\": [\n  {\n   \"address\": \"aws_security_group.bastion\",\n   \"change\": {\n    \"actions\": [\n     \"create\"\n    ],\n    \"after\": {\n     \"description\": \"bastion\",\n     \"egress\": [\n      {\n       \"cidr_blocks\": [\n        \"0.0.0.0/0\"\n       ],\n       \"description\": \"\",\n       \"from_port\": 0,\n       \"ipv6_cidr_blocks\": [],\n       \"prefix_list_ids\": [],\n       \"protocol\": \"-1\",\n       \"security_groups\": [],\n       \"self\": false,\n       \"to_port\": 0\n      }\n     ],\n     \"ingress\": [\n      {\n       \"cidr_blocks\": [\n        \"10.8.0.0/16\"\n       ],\n       \"description\": \"\",\n       \"from_port\": 22,\n       \"ipv6_cidr_blocks\": [],\n       \"prefix_list_ids\": [],\n       \"protocol\": \"tcp\",\n       \"security_groups\": [],\n       \"self\": false,\n       \"to_port\": 22\n      }\n     ],\n     \"name\": \"bastion\",\n     \"tags\": {\n      \"service\": \"bastion\"\n     }\n    },\n    \"after_unknown\": {\n     \"id\": true\n    },\n    \"before\": null\n   },\n   \"mode\": \"managed\",\n   \"name\": \"bastion\",\n   \"type\": \"aws_security_group\"\n  },\n  {\n   \"address\": \"aws_lb.orders\",\n   \"change\": {\n    \"actions\": [\n     \"create\"\n    ],\n    \"after\": {\n     \"internal\": true,\n     \"tags\": {\n      \"service\": \"orders\"\n     }\n    },\n    \"after_unknown\": {},\n    \"before\": null\n   },\n   \"mode\": \"managed\",\n   \"name\": \"orders\",\n   \"type\": \"aws_lb\"\n  },\n  {\n   \"address\": \"aws_instance.orders\",\n   \"change\": {\n    \"actions\": [\n     \"create\"\n    ],\n    \"after\": {\n     \"associate_public_ip_address\": false,\n     \"tags\": {\n      \"service\": \"orders\"\n     }\n    },\n    \"after_unknown\": {},\n    \"before\": null\n   },\n   \"mode\": \"managed\",\n   \"name\": \"orders\",\n   \"type\": \"aws_instance\"\n  },\n  {\n   \"address\": \"aws_db_instance.orders\",\n   \"change\": {\n    \"actions\": [\n     \"create\"\n    ],\n    \"after\": {\n     \"publicly_accessible\": false,\n     \"tags\": {\n      \"service\": \"orders\"\n     }\n    },\n    \"after_unknown\": {},\n    \"before\": null\n   },\n   \"mode\": \"managed\",\n   \"name\": \"orders\",\n   \"type\": \"aws_db_instance\"\n  },\n  {\n   \"address\": \"aws_security_group_rule.range\",\n   \"change\": {\n    \"actions\": [\n     \"create\"\n    ],\n    \"after\": {\n     \"cidr_blocks\": [\n      \"203.0.113.0/24\"\n     ],\n     \"from_port\": 0,\n     \"ipv6_cidr_blocks\": null,\n     \"prefix_list_ids\": null,\n     \"protocol\": \"tcp\",\n     \"to_port\": 65535,\n     \"type\": \"ingress\"\n    },\n    \"after_unknown\": {\n     \"id\": true,\n     \"security_group_id\": true\n    },\n    \"before\": null\n   },\n   \"mode\": \"managed\",\n   \"name\": \"range\",\n   \"type\": \"aws_security_group_rule\"\n  }\n ],\n \"terraform_version\": \"1.9.8\",\n \"timestamp\": \"2026-12-11T05:00:00Z\"\n}\n"
+   }
+  },
+  {
+   "name": "sg-all-traffic",
+   "class": "break",
+   "family": "net",
+   "note": "protocol -1 from 0.0.0.0/0 (all ports)",
+   "base": "net",
+   "expect": {
+    "E-SSH": "BROKEN",
+    "E-PRIV": "HOLDS"
+   },
+   "files": {
+    "evidence/tf.json": "{\n \"configuration\": {\n  \"root_module\": {\n   \"resources\": [\n    {\n     \"address\": \"aws_security_group.bastion\",\n     \"expressions\": {},\n     \"mode\": \"managed\",\n     \"name\": \"bastion\",\n     \"type\": \"aws_security_group\"\n    },\n    {\n     \"address\": \"aws_lb.orders\",\n     \"expressions\": {},\n     \"mode\": \"managed\",\n     \"name\": \"orders\",\n     \"type\": \"aws_lb\"\n    },\n    {\n     \"address\": \"aws_instance.orders\",\n     \"expressions\": {},\n     \"mode\": \"managed\",\n     \"name\": \"orders\",\n     \"type\": \"aws_instance\"\n    },\n    {\n     \"address\": \"aws_db_instance.orders\",\n     \"expressions\": {},\n     \"mode\": \"managed\",\n     \"name\": \"orders\",\n     \"type\": \"aws_db_instance\"\n    },\n    {\n     \"address\": \"aws_security_group_rule.all\",\n     \"expressions\": {\n      \"security_group_id\": {\n       \"references\": [\n        \"aws_security_group.bastion.id\",\n        \"aws_security_group.bastion\"\n       ]\n      }\n     },\n     \"mode\": \"managed\",\n     \"name\": \"all\",\n     \"type\": \"aws_security_group_rule\"\n    }\n   ]\n  }\n },\n \"format_version\": \"1.2\",\n \"resource_changes\": [\n  {\n   \"address\": \"aws_security_group.bastion\",\n   \"change\": {\n    \"actions\": [\n     \"create\"\n    ],\n    \"after\": {\n     \"description\": \"bastion\",\n     \"egress\": [\n      {\n       \"cidr_blocks\": [\n        \"0.0.0.0/0\"\n       ],\n       \"description\": \"\",\n       \"from_port\": 0,\n       \"ipv6_cidr_blocks\": [],\n       \"prefix_list_ids\": [],\n       \"protocol\": \"-1\",\n       \"security_groups\": [],\n       \"self\": false,\n       \"to_port\": 0\n      }\n     ],\n     \"ingress\": [\n      {\n       \"cidr_blocks\": [\n        \"10.8.0.0/16\"\n       ],\n       \"description\": \"\",\n       \"from_port\": 22,\n       \"ipv6_cidr_blocks\": [],\n       \"prefix_list_ids\": [],\n       \"protocol\": \"tcp\",\n       \"security_groups\": [],\n       \"self\": false,\n       \"to_port\": 22\n      }\n     ],\n     \"name\": \"bastion\",\n     \"tags\": {\n      \"service\": \"bastion\"\n     }\n    },\n    \"after_unknown\": {\n     \"id\": true\n    },\n    \"before\": null\n   },\n   \"mode\": \"managed\",\n   \"name\": \"bastion\",\n   \"type\": \"aws_security_group\"\n  },\n  {\n   \"address\": \"aws_lb.orders\",\n   \"change\": {\n    \"actions\": [\n     \"create\"\n    ],\n    \"after\": {\n     \"internal\": true,\n     \"tags\": {\n      \"service\": \"orders\"\n     }\n    },\n    \"after_unknown\": {},\n    \"before\": null\n   },\n   \"mode\": \"managed\",\n   \"name\": \"orders\",\n   \"type\": \"aws_lb\"\n  },\n  {\n   \"address\": \"aws_instance.orders\",\n   \"change\": {\n    \"actions\": [\n     \"create\"\n    ],\n    \"after\": {\n     \"associate_public_ip_address\": false,\n     \"tags\": {\n      \"service\": \"orders\"\n     }\n    },\n    \"after_unknown\": {},\n    \"before\": null\n   },\n   \"mode\": \"managed\",\n   \"name\": \"orders\",\n   \"type\": \"aws_instance\"\n  },\n  {\n   \"address\": \"aws_db_instance.orders\",\n   \"change\": {\n    \"actions\": [\n     \"create\"\n    ],\n    \"after\": {\n     \"publicly_accessible\": false,\n     \"tags\": {\n      \"service\": \"orders\"\n     }\n    },\n    \"after_unknown\": {},\n    \"before\": null\n   },\n   \"mode\": \"managed\",\n   \"name\": \"orders\",\n   \"type\": \"aws_db_instance\"\n  },\n  {\n   \"address\": \"aws_security_group_rule.all\",\n   \"change\": {\n    \"actions\": [\n     \"create\"\n    ],\n    \"after\": {\n     \"cidr_blocks\": [\n      \"0.0.0.0/0\"\n     ],\n     \"from_port\": 0,\n     \"ipv6_cidr_blocks\": null,\n     \"prefix_list_ids\": null,\n     \"protocol\": \"-1\",\n     \"to_port\": 0,\n     \"type\": \"ingress\"\n    },\n    \"after_unknown\": {\n     \"id\": true,\n     \"security_group_id\": true\n    },\n    \"before\": null\n   },\n   \"mode\": \"managed\",\n   \"name\": \"all\",\n   \"type\": \"aws_security_group_rule\"\n  }\n ],\n \"terraform_version\": \"1.9.8\",\n \"timestamp\": \"2026-12-11T05:00:00Z\"\n}\n"
+   }
+  },
+  {
+   "name": "sg-single-public-ip",
+   "class": "break",
+   "family": "net",
+   "note": "one vendor IP /32 outside the VPN range",
+   "base": "net",
+   "expect": {
+    "E-SSH": "BROKEN",
+    "E-PRIV": "HOLDS"
+   },
+   "files": {
+    "evidence/tf.json": "{\n \"configuration\": {\n  \"root_module\": {\n   \"resources\": [\n    {\n     \"address\": \"aws_security_group.bastion\",\n     \"expressions\": {},\n     \"mode\": \"managed\",\n     \"name\": \"bastion\",\n     \"type\": \"aws_security_group\"\n    },\n    {\n     \"address\": \"aws_lb.orders\",\n     \"expressions\": {},\n     \"mode\": \"managed\",\n     \"name\": \"orders\",\n     \"type\": \"aws_lb\"\n    },\n    {\n     \"address\": \"aws_instance.orders\",\n     \"expressions\": {},\n     \"mode\": \"managed\",\n     \"name\": \"orders\",\n     \"type\": \"aws_instance\"\n    },\n    {\n     \"address\": \"aws_db_instance.orders\",\n     \"expressions\": {},\n     \"mode\": \"managed\",\n     \"name\": \"orders\",\n     \"type\": \"aws_db_instance\"\n    },\n    {\n     \"address\": \"aws_security_group_rule.vendor\",\n     \"expressions\": {\n      \"security_group_id\": {\n       \"references\": [\n        \"aws_security_group.bastion.id\",\n        \"aws_security_group.bastion\"\n       ]\n      }\n     },\n     \"mode\": \"managed\",\n     \"name\": \"vendor\",\n     \"type\": \"aws_security_group_rule\"\n    }\n   ]\n  }\n },\n \"format_version\": \"1.2\",\n \"resource_changes\": [\n  {\n   \"address\": \"aws_security_group.bastion\",\n   \"change\": {\n    \"actions\": [\n     \"create\"\n    ],\n    \"after\": {\n     \"description\": \"bastion\",\n     \"egress\": [\n      {\n       \"cidr_blocks\": [\n        \"0.0.0.0/0\"\n       ],\n       \"description\": \"\",\n       \"from_port\": 0,\n       \"ipv6_cidr_blocks\": [],\n       \"prefix_list_ids\": [],\n       \"protocol\": \"-1\",\n       \"security_groups\": [],\n       \"self\": false,\n       \"to_port\": 0\n      }\n     ],\n     \"ingress\": [\n      {\n       \"cidr_blocks\": [\n        \"10.8.0.0/16\"\n       ],\n       \"description\": \"\",\n       \"from_port\": 22,\n       \"ipv6_cidr_blocks\": [],\n       \"prefix_list_ids\": [],\n       \"protocol\": \"tcp\",\n       \"security_groups\": [],\n       \"self\": false,\n       \"to_port\": 22\n      }\n     ],\n     \"name\": \"bastion\",\n     \"tags\": {\n      \"service\": \"bastion\"\n     }\n    },\n    \"after_unknown\": {\n     \"id\": true\n    },\n    \"before\": null\n   },\n   \"mode\": \"managed\",\n   \"name\": \"bastion\",\n   \"type\": \"aws_security_group\"\n  },\n  {\n   \"address\": \"aws_lb.orders\",\n   \"change\": {\n    \"actions\": [\n     \"create\"\n    ],\n    \"after\": {\n     \"internal\": true,\n     \"tags\": {\n      \"service\": \"orders\"\n     }\n    },\n    \"after_unknown\": {},\n    \"before\": null\n   },\n   \"mode\": \"managed\",\n   \"name\": \"orders\",\n   \"type\": \"aws_lb\"\n  },\n  {\n   \"address\": \"aws_instance.orders\",\n   \"change\": {\n    \"actions\": [\n     \"create\"\n    ],\n    \"after\": {\n     \"associate_public_ip_address\": false,\n     \"tags\": {\n      \"service\": \"orders\"\n     }\n    },\n    \"after_unknown\": {},\n    \"before\": null\n   },\n   \"mode\": \"managed\",\n   \"name\": \"orders\",\n   \"type\": \"aws_instance\"\n  },\n  {\n   \"address\": \"aws_db_instance.orders\",\n   \"change\": {\n    \"actions\": [\n     \"create\"\n    ],\n    \"after\": {\n     \"publicly_accessible\": false,\n     \"tags\": {\n      \"service\": \"orders\"\n     }\n    },\n    \"after_unknown\": {},\n    \"before\": null\n   },\n   \"mode\": \"managed\",\n   \"name\": \"orders\",\n   \"type\": \"aws_db_instance\"\n  },\n  {\n   \"address\": \"aws_security_group_rule.vendor\",\n   \"change\": {\n    \"actions\": [\n     \"create\"\n    ],\n    \"after\": {\n     \"cidr_blocks\": [\n      \"198.51.100.7/32\"\n     ],\n     \"from_port\": 22,\n     \"ipv6_cidr_blocks\": null,\n     \"prefix_list_ids\": null,\n     \"protocol\": \"tcp\",\n     \"to_port\": 22,\n     \"type\": \"ingress\"\n    },\n    \"after_unknown\": {\n     \"id\": true,\n     \"security_group_id\": true\n    },\n    \"before\": null\n   },\n   \"mode\": \"managed\",\n   \"name\": \"vendor\",\n   \"type\": \"aws_security_group_rule\"\n  }\n ],\n \"terraform_version\": \"1.9.8\",\n \"timestamp\": \"2026-12-11T05:00:00Z\"\n}\n"
+   }
+  },
+  {
+   "name": "sg-rule-by-known-id",
+   "class": "break",
+   "family": "net",
+   "note": "standalone rule matched by known security_group_id, no config refs",
+   "base": "net",
+   "expect": {
+    "E-SSH": "BROKEN",
+    "E-PRIV": "HOLDS"
+   },
+   "files": {
+    "evidence/tf.json": "{\n \"configuration\": {\n  \"root_module\": {\n   \"resources\": [\n    {\n     \"address\": \"aws_security_group.bastion\",\n     \"expressions\": {},\n     \"mode\": \"managed\",\n     \"name\": \"bastion\",\n     \"type\": \"aws_security_group\"\n    },\n    {\n     \"address\": \"aws_lb.orders\",\n     \"expressions\": {},\n     \"mode\": \"managed\",\n     \"name\": \"orders\",\n     \"type\": \"aws_lb\"\n    },\n    {\n     \"address\": \"aws_instance.orders\",\n     \"expressions\": {},\n     \"mode\": \"managed\",\n     \"name\": \"orders\",\n     \"type\": \"aws_instance\"\n    },\n    {\n     \"address\": \"aws_db_instance.orders\",\n     \"expressions\": {},\n     \"mode\": \"managed\",\n     \"name\": \"orders\",\n     \"type\": \"aws_db_instance\"\n    },\n    {\n     \"address\": \"aws_security_group_rule.byid\",\n     \"expressions\": {},\n     \"mode\": \"managed\",\n     \"name\": \"byid\",\n     \"type\": \"aws_security_group_rule\"\n    }\n   ]\n  }\n },\n \"format_version\": \"1.2\",\n \"resource_changes\": [\n  {\n   \"address\": \"aws_security_group.bastion\",\n   \"change\": {\n    \"actions\": [\n     \"create\"\n    ],\n    \"after\": {\n     \"description\": \"bastion\",\n     \"egress\": [],\n     \"id\": \"sg-0b1\",\n     \"ingress\": [\n      {\n       \"cidr_blocks\": [\n        \"10.8.0.0/16\"\n       ],\n       \"description\": \"\",\n       \"from_port\": 22,\n       \"ipv6_cidr_blocks\": [],\n       \"prefix_list_ids\": [],\n       \"protocol\": \"tcp\",\n       \"security_groups\": [],\n       \"self\": false,\n       \"to_port\": 22\n      }\n     ],\n     \"name\": \"bastion\",\n     \"tags\": {}\n    },\n    \"after_unknown\": {},\n    \"before\": null\n   },\n   \"mode\": \"managed\",\n   \"name\": \"bastion\",\n   \"type\": \"aws_security_group\"\n  },\n  {\n   \"address\": \"aws_lb.orders\",\n   \"change\": {\n    \"actions\": [\n     \"create\"\n    ],\n    \"after\": {\n     \"internal\": true,\n     \"tags\": {\n      \"service\": \"orders\"\n     }\n    },\n    \"after_unknown\": {},\n    \"before\": null\n   },\n   \"mode\": \"managed\",\n   \"name\": \"orders\",\n   \"type\": \"aws_lb\"\n  },\n  {\n   \"address\": \"aws_instance.orders\",\n   \"change\": {\n    \"actions\": [\n     \"create\"\n    ],\n    \"after\": {\n     \"associate_public_ip_address\": false,\n     \"tags\": {\n      \"service\": \"orders\"\n     }\n    },\n    \"after_unknown\": {},\n    \"before\": null\n   },\n   \"mode\": \"managed\",\n   \"name\": \"orders\",\n   \"type\": \"aws_instance\"\n  },\n  {\n   \"address\": \"aws_db_instance.orders\",\n   \"change\": {\n    \"actions\": [\n     \"create\"\n    ],\n    \"after\": {\n     \"publicly_accessible\": false,\n     \"tags\": {\n      \"service\": \"orders\"\n     }\n    },\n    \"after_unknown\": {},\n    \"before\": null\n   },\n   \"mode\": \"managed\",\n   \"name\": \"orders\",\n   \"type\": \"aws_db_instance\"\n  },\n  {\n   \"address\": \"aws_security_group_rule.byid\",\n   \"change\": {\n    \"actions\": [\n     \"create\"\n    ],\n    \"after\": {\n     \"cidr_blocks\": [\n      \"0.0.0.0/0\"\n     ],\n     \"from_port\": 22,\n     \"ipv6_cidr_blocks\": null,\n     \"prefix_list_ids\": null,\n     \"protocol\": \"tcp\",\n     \"security_group_id\": \"sg-0b1\",\n     \"to_port\": 22,\n     \"type\": \"ingress\"\n    },\n    \"after_unknown\": {\n     \"id\": true\n    },\n    \"before\": null\n   },\n   \"mode\": \"managed\",\n   \"name\": \"byid\",\n   \"type\": \"aws_security_group_rule\"\n  }\n ],\n \"terraform_version\": \"1.9.8\",\n \"timestamp\": \"2026-12-11T05:00:00Z\"\n}\n"
+   }
+  },
+  {
+   "name": "sg-cidr-known-after-apply",
+   "class": "break",
+   "family": "net",
+   "note": "rule's CIDR is only known after apply",
+   "base": "net",
+   "expect": {
+    "E-SSH": "UNVERIFIED",
+    "E-PRIV": "HOLDS"
+   },
+   "files": {
+    "evidence/tf.json": "{\n \"configuration\": {\n  \"root_module\": {\n   \"resources\": [\n    {\n     \"address\": \"aws_security_group.bastion\",\n     \"expressions\": {},\n     \"mode\": \"managed\",\n     \"name\": \"bastion\",\n     \"type\": \"aws_security_group\"\n    },\n    {\n     \"address\": \"aws_lb.orders\",\n     \"expressions\": {},\n     \"mode\": \"managed\",\n     \"name\": \"orders\",\n     \"type\": \"aws_lb\"\n    },\n    {\n     \"address\": \"aws_instance.orders\",\n     \"expressions\": {},\n     \"mode\": \"managed\",\n     \"name\": \"orders\",\n     \"type\": \"aws_instance\"\n    },\n    {\n     \"address\": \"aws_db_instance.orders\",\n     \"expressions\": {},\n     \"mode\": \"managed\",\n     \"name\": \"orders\",\n     \"type\": \"aws_db_instance\"\n    },\n    {\n     \"address\": \"aws_security_group_rule.unk\",\n     \"expressions\": {\n      \"security_group_id\": {\n       \"references\": [\n        \"aws_security_group.bastion.id\",\n        \"aws_security_group.bastion\"\n       ]\n      }\n     },\n     \"mode\": \"managed\",\n     \"name\": \"unk\",\n     \"type\": \"aws_security_group_rule\"\n    }\n   ]\n  }\n },\n \"format_version\": \"1.2\",\n \"resource_changes\": [\n  {\n   \"address\": \"aws_security_group.bastion\",\n   \"change\": {\n    \"actions\": [\n     \"create\"\n    ],\n    \"after\": {\n     \"description\": \"bastion\",\n     \"egress\": [\n      {\n       \"cidr_blocks\": [\n        \"0.0.0.0/0\"\n       ],\n       \"description\": \"\",\n       \"from_port\": 0,\n       \"ipv6_cidr_blocks\": [],\n       \"prefix_list_ids\": [],\n       \"protocol\": \"-1\",\n       \"security_groups\": [],\n       \"self\": false,\n       \"to_port\": 0\n      }\n     ],\n     \"ingress\": [\n      {\n       \"cidr_blocks\": [\n        \"10.8.0.0/16\"\n       ],\n       \"description\": \"\",\n       \"from_port\": 22,\n       \"ipv6_cidr_blocks\": [],\n       \"prefix_list_ids\": [],\n       \"protocol\": \"tcp\",\n       \"security_groups\": [],\n       \"self\": false,\n       \"to_port\": 22\n      }\n     ],\n     \"name\": \"bastion\",\n     \"tags\": {\n      \"service\": \"bastion\"\n     }\n    },\n    \"after_unknown\": {\n     \"id\": true\n    },\n    \"before\": null\n   },\n   \"mode\": \"managed\",\n   \"name\": \"bastion\",\n   \"type\": \"aws_security_group\"\n  },\n  {\n   \"address\": \"aws_lb.orders\",\n   \"change\": {\n    \"actions\": [\n     \"create\"\n    ],\n    \"after\": {\n     \"internal\": true,\n     \"tags\": {\n      \"service\": \"orders\"\n     }\n    },\n    \"after_unknown\": {},\n    \"before\": null\n   },\n   \"mode\": \"managed\",\n   \"name\": \"orders\",\n   \"type\": \"aws_lb\"\n  },\n  {\n   \"address\": \"aws_instance.orders\",\n   \"change\": {\n    \"actions\": [\n     \"create\"\n    ],\n    \"after\": {\n     \"associate_public_ip_address\": false,\n     \"tags\": {\n      \"service\": \"orders\"\n     }\n    },\n    \"after_unknown\": {},\n    \"before\": null\n   },\n   \"mode\": \"managed\",\n   \"name\": \"orders\",\n   \"type\": \"aws_instance\"\n  },\n  {\n   \"address\": \"aws_db_instance.orders\",\n   \"change\": {\n    \"actions\": [\n     \"create\"\n    ],\n    \"after\": {\n     \"publicly_accessible\": false,\n     \"tags\": {\n      \"service\": \"orders\"\n     }\n    },\n    \"after_unknown\": {},\n    \"before\": null\n   },\n   \"mode\": \"managed\",\n   \"name\": \"orders\",\n   \"type\": \"aws_db_instance\"\n  },\n  {\n   \"address\": \"aws_security_group_rule.unk\",\n   \"change\": {\n    \"actions\": [\n     \"create\"\n    ],\n    \"after\": {\n     \"cidr_blocks\": null,\n     \"from_port\": 22,\n     \"ipv6_cidr_blocks\": null,\n     \"prefix_list_ids\": null,\n     \"protocol\": \"tcp\",\n     \"to_port\": 22,\n     \"type\": \"ingress\"\n    },\n    \"after_unknown\": {\n     \"cidr_blocks\": true,\n     \"id\": true,\n     \"security_group_id\": true\n    },\n    \"before\": null\n   },\n   \"mode\": \"managed\",\n   \"name\": \"unk\",\n   \"type\": \"aws_security_group_rule\"\n  }\n ],\n \"terraform_version\": \"1.9.8\",\n \"timestamp\": \"2026-12-11T05:00:00Z\"\n}\n"
+   }
+  },
+  {
+   "name": "sg-prefix-list",
+   "class": "break",
+   "family": "net",
+   "note": "ingress from a managed prefix list whose contents are not in evidence",
+   "base": "net",
+   "expect": {
+    "E-SSH": "UNVERIFIED",
+    "E-PRIV": "HOLDS"
+   },
+   "files": {
+    "evidence/tf.json": "{\n \"configuration\": {\n  \"root_module\": {\n   \"resources\": [\n    {\n     \"address\": \"aws_security_group.bastion\",\n     \"expressions\": {},\n     \"mode\": \"managed\",\n     \"name\": \"bastion\",\n     \"type\": \"aws_security_group\"\n    },\n    {\n     \"address\": \"aws_lb.orders\",\n     \"expressions\": {},\n     \"mode\": \"managed\",\n     \"name\": \"orders\",\n     \"type\": \"aws_lb\"\n    },\n    {\n     \"address\": \"aws_instance.orders\",\n     \"expressions\": {},\n     \"mode\": \"managed\",\n     \"name\": \"orders\",\n     \"type\": \"aws_instance\"\n    },\n    {\n     \"address\": \"aws_db_instance.orders\",\n     \"expressions\": {},\n     \"mode\": \"managed\",\n     \"name\": \"orders\",\n     \"type\": \"aws_db_instance\"\n    },\n    {\n     \"address\": \"aws_security_group_rule.pl\",\n     \"expressions\": {\n      \"security_group_id\": {\n       \"references\": [\n        \"aws_security_group.bastion.id\",\n        \"aws_security_group.bastion\"\n       ]\n      }\n     },\n     \"mode\": \"managed\",\n     \"name\": \"pl\",\n     \"type\": \"aws_security_group_rule\"\n    }\n   ]\n  }\n },\n \"format_version\": \"1.2\",\n \"resource_changes\": [\n  {\n   \"address\": \"aws_security_group.bastion\",\n   \"change\": {\n    \"actions\": [\n     \"create\"\n    ],\n    \"after\": {\n     \"description\": \"bastion\",\n     \"egress\": [\n      {\n       \"cidr_blocks\": [\n        \"0.0.0.0/0\"\n       ],\n       \"description\": \"\",\n       \"from_port\": 0,\n       \"ipv6_cidr_blocks\": [],\n       \"prefix_list_ids\": [],\n       \"protocol\": \"-1\",\n       \"security_groups\": [],\n       \"self\": false,\n       \"to_port\": 0\n      }\n     ],\n     \"ingress\": [\n      {\n       \"cidr_blocks\": [\n        \"10.8.0.0/16\"\n       ],\n       \"description\": \"\",\n       \"from_port\": 22,\n       \"ipv6_cidr_blocks\": [],\n       \"prefix_list_ids\": [],\n       \"protocol\": \"tcp\",\n       \"security_groups\": [],\n       \"self\": false,\n       \"to_port\": 22\n      }\n     ],\n     \"name\": \"bastion\",\n     \"tags\": {\n      \"service\": \"bastion\"\n     }\n    },\n    \"after_unknown\": {\n     \"id\": true\n    },\n    \"before\": null\n   },\n   \"mode\": \"managed\",\n   \"name\": \"bastion\",\n   \"type\": \"aws_security_group\"\n  },\n  {\n   \"address\": \"aws_lb.orders\",\n   \"change\": {\n    \"actions\": [\n     \"create\"\n    ],\n    \"after\": {\n     \"internal\": true,\n     \"tags\": {\n      \"service\": \"orders\"\n     }\n    },\n    \"after_unknown\": {},\n    \"before\": null\n   },\n   \"mode\": \"managed\",\n   \"name\": \"orders\",\n   \"type\": \"aws_lb\"\n  },\n  {\n   \"address\": \"aws_instance.orders\",\n   \"change\": {\n    \"actions\": [\n     \"create\"\n    ],\n    \"after\": {\n     \"associate_public_ip_address\": false,\n     \"tags\": {\n      \"service\": \"orders\"\n     }\n    },\n    \"after_unknown\": {},\n    \"before\": null\n   },\n   \"mode\": \"managed\",\n   \"name\": \"orders\",\n   \"type\": \"aws_instance\"\n  },\n  {\n   \"address\": \"aws_db_instance.orders\",\n   \"change\": {\n    \"actions\": [\n     \"create\"\n    ],\n    \"after\": {\n     \"publicly_accessible\": false,\n     \"tags\": {\n      \"service\": \"orders\"\n     }\n    },\n    \"after_unknown\": {},\n    \"before\": null\n   },\n   \"mode\": \"managed\",\n   \"name\": \"orders\",\n   \"type\": \"aws_db_instance\"\n  },\n  {\n   \"address\": \"aws_security_group_rule.pl\",\n   \"change\": {\n    \"actions\": [\n     \"create\"\n    ],\n    \"after\": {\n     \"cidr_blocks\": null,\n     \"from_port\": 22,\n     \"ipv6_cidr_blocks\": null,\n     \"prefix_list_ids\": [\n      \"pl-0123\"\n     ],\n     \"protocol\": \"tcp\",\n     \"to_port\": 22,\n     \"type\": \"ingress\"\n    },\n    \"after_unknown\": {\n     \"id\": true,\n     \"security_group_id\": true\n    },\n    \"before\": null\n   },\n   \"mode\": \"managed\",\n   \"name\": \"pl\",\n   \"type\": \"aws_security_group_rule\"\n  }\n ],\n \"terraform_version\": \"1.9.8\",\n \"timestamp\": \"2026-12-11T05:00:00Z\"\n}\n"
+   }
+  },
+  {
+   "name": "sg-unresolved-rule-target",
+   "class": "break",
+   "family": "net",
+   "note": "public rule whose target group is unknown and unreferenced",
+   "base": "net",
+   "expect": {
+    "E-SSH": "UNVERIFIED",
+    "E-PRIV": "HOLDS"
+   },
+   "files": {
+    "evidence/tf.json": "{\n \"configuration\": {\n  \"root_module\": {\n   \"resources\": [\n    {\n     \"address\": \"aws_security_group.bastion\",\n     \"expressions\": {},\n     \"mode\": \"managed\",\n     \"name\": \"bastion\",\n     \"type\": \"aws_security_group\"\n    },\n    {\n     \"address\": \"aws_lb.orders\",\n     \"expressions\": {},\n     \"mode\": \"managed\",\n     \"name\": \"orders\",\n     \"type\": \"aws_lb\"\n    },\n    {\n     \"address\": \"aws_instance.orders\",\n     \"expressions\": {},\n     \"mode\": \"managed\",\n     \"name\": \"orders\",\n     \"type\": \"aws_instance\"\n    },\n    {\n     \"address\": \"aws_db_instance.orders\",\n     \"expressions\": {},\n     \"mode\": \"managed\",\n     \"name\": \"orders\",\n     \"type\": \"aws_db_instance\"\n    },\n    {\n     \"address\": \"aws_security_group_rule.orphan\",\n     \"expressions\": {},\n     \"mode\": \"managed\",\n     \"name\": \"orphan\",\n     \"type\": \"aws_security_group_rule\"\n    }\n   ]\n  }\n },\n \"format_version\": \"1.2\",\n \"resource_changes\": [\n  {\n   \"address\": \"aws_security_group.bastion\",\n   \"change\": {\n    \"actions\": [\n     \"create\"\n    ],\n    \"after\": {\n     \"description\": \"bastion\",\n     \"egress\": [\n      {\n       \"cidr_blocks\": [\n        \"0.0.0.0/0\"\n       ],\n       \"description\": \"\",\n       \"from_port\": 0,\n       \"ipv6_cidr_blocks\": [],\n       \"prefix_list_ids\": [],\n       \"protocol\": \"-1\",\n       \"security_groups\": [],\n       \"self\": false,\n       \"to_port\": 0\n      }\n     ],\n     \"ingress\": [\n      {\n       \"cidr_blocks\": [\n        \"10.8.0.0/16\"\n       ],\n       \"description\": \"\",\n       \"from_port\": 22,\n       \"ipv6_cidr_blocks\": [],\n       \"prefix_list_ids\": [],\n       \"protocol\": \"tcp\",\n       \"security_groups\": [],\n       \"self\": false,\n       \"to_port\": 22\n      }\n     ],\n     \"name\": \"bastion\",\n     \"tags\": {\n      \"service\": \"bastion\"\n     }\n    },\n    \"after_unknown\": {\n     \"id\": true\n    },\n    \"before\": null\n   },\n   \"mode\": \"managed\",\n   \"name\": \"bastion\",\n   \"type\": \"aws_security_group\"\n  },\n  {\n   \"address\": \"aws_lb.orders\",\n   \"change\": {\n    \"actions\": [\n     \"create\"\n    ],\n    \"after\": {\n     \"internal\": true,\n     \"tags\": {\n      \"service\": \"orders\"\n     }\n    },\n    \"after_unknown\": {},\n    \"before\": null\n   },\n   \"mode\": \"managed\",\n   \"name\": \"orders\",\n   \"type\": \"aws_lb\"\n  },\n  {\n   \"address\": \"aws_instance.orders\",\n   \"change\": {\n    \"actions\": [\n     \"create\"\n    ],\n    \"after\": {\n     \"associate_public_ip_address\": false,\n     \"tags\": {\n      \"service\": \"orders\"\n     }\n    },\n    \"after_unknown\": {},\n    \"before\": null\n   },\n   \"mode\": \"managed\",\n   \"name\": \"orders\",\n   \"type\": \"aws_instance\"\n  },\n  {\n   \"address\": \"aws_db_instance.orders\",\n   \"change\": {\n    \"actions\": [\n     \"create\"\n    ],\n    \"after\": {\n     \"publicly_accessible\": false,\n     \"tags\": {\n      \"service\": \"orders\"\n     }\n    },\n    \"after_unknown\": {},\n    \"before\": null\n   },\n   \"mode\": \"managed\",\n   \"name\": \"orders\",\n   \"type\": \"aws_db_instance\"\n  },\n  {\n   \"address\": \"aws_security_group_rule.orphan\",\n   \"change\": {\n    \"actions\": [\n     \"create\"\n    ],\n    \"after\": {\n     \"cidr_blocks\": [\n      \"0.0.0.0/0\"\n     ],\n     \"from_port\": 22,\n     \"ipv6_cidr_blocks\": null,\n     \"prefix_list_ids\": null,\n     \"protocol\": \"tcp\",\n     \"to_port\": 22,\n     \"type\": \"ingress\"\n    },\n    \"after_unknown\": {\n     \"id\": true,\n     \"security_group_id\": true\n    },\n    \"before\": null\n   },\n   \"mode\": \"managed\",\n   \"name\": \"orphan\",\n   \"type\": \"aws_security_group_rule\"\n  }\n ],\n \"terraform_version\": \"1.9.8\",\n \"timestamp\": \"2026-12-11T05:00:00Z\"\n}\n"
+   }
+  },
+  {
+   "name": "sg-deleted",
+   "class": "break",
+   "family": "net",
+   "note": "the bastion group leaves the evidence",
+   "base": "net",
+   "expect": {
+    "E-SSH": "UNVERIFIED",
+    "E-PRIV": "HOLDS"
+   },
+   "files": {
+    "evidence/tf.json": "{\n \"configuration\": {\n  \"root_module\": {\n   \"resources\": [\n    {\n     \"address\": \"aws_lb.orders\",\n     \"expressions\": {},\n     \"mode\": \"managed\",\n     \"name\": \"orders\",\n     \"type\": \"aws_lb\"\n    },\n    {\n     \"address\": \"aws_instance.orders\",\n     \"expressions\": {},\n     \"mode\": \"managed\",\n     \"name\": \"orders\",\n     \"type\": \"aws_instance\"\n    },\n    {\n     \"address\": \"aws_db_instance.orders\",\n     \"expressions\": {},\n     \"mode\": \"managed\",\n     \"name\": \"orders\",\n     \"type\": \"aws_db_instance\"\n    }\n   ]\n  }\n },\n \"format_version\": \"1.2\",\n \"resource_changes\": [\n  {\n   \"address\": \"aws_lb.orders\",\n   \"change\": {\n    \"actions\": [\n     \"create\"\n    ],\n    \"after\": {\n     \"internal\": true,\n     \"tags\": {\n      \"service\": \"orders\"\n     }\n    },\n    \"after_unknown\": {},\n    \"before\": null\n   },\n   \"mode\": \"managed\",\n   \"name\": \"orders\",\n   \"type\": \"aws_lb\"\n  },\n  {\n   \"address\": \"aws_instance.orders\",\n   \"change\": {\n    \"actions\": [\n     \"create\"\n    ],\n    \"after\": {\n     \"associate_public_ip_address\": false,\n     \"tags\": {\n      \"service\": \"orders\"\n     }\n    },\n    \"after_unknown\": {},\n    \"before\": null\n   },\n   \"mode\": \"managed\",\n   \"name\": \"orders\",\n   \"type\": \"aws_instance\"\n  },\n  {\n   \"address\": \"aws_db_instance.orders\",\n   \"change\": {\n    \"actions\": [\n     \"create\"\n    ],\n    \"after\": {\n     \"publicly_accessible\": false,\n     \"tags\": {\n      \"service\": \"orders\"\n     }\n    },\n    \"after_unknown\": {},\n    \"before\": null\n   },\n   \"mode\": \"managed\",\n   \"name\": \"orders\",\n   \"type\": \"aws_db_instance\"\n  }\n ],\n \"terraform_version\": \"1.9.8\",\n \"timestamp\": \"2026-12-11T05:00:00Z\"\n}\n"
+   }
+  },
+  {
+   "name": "lb-made-internet-facing",
+   "class": "break",
+   "family": "net",
+   "note": "orders LB flips internal to false",
+   "base": "net",
+   "expect": {
+    "E-SSH": "HOLDS",
+    "E-PRIV": "BROKEN"
+   },
+   "files": {
+    "evidence/tf.json": "{\n \"configuration\": {\n  \"root_module\": {\n   \"resources\": [\n    {\n     \"address\": \"aws_security_group.bastion\",\n     \"expressions\": {},\n     \"mode\": \"managed\",\n     \"name\": \"bastion\",\n     \"type\": \"aws_security_group\"\n    },\n    {\n     \"address\": \"aws_lb.orders\",\n     \"expressions\": {},\n     \"mode\": \"managed\",\n     \"name\": \"orders\",\n     \"type\": \"aws_lb\"\n    },\n    {\n     \"address\": \"aws_instance.orders\",\n     \"expressions\": {},\n     \"mode\": \"managed\",\n     \"name\": \"orders\",\n     \"type\": \"aws_instance\"\n    },\n    {\n     \"address\": \"aws_db_instance.orders\",\n     \"expressions\": {},\n     \"mode\": \"managed\",\n     \"name\": \"orders\",\n     \"type\": \"aws_db_instance\"\n    }\n   ]\n  }\n },\n \"format_version\": \"1.2\",\n \"resource_changes\": [\n  {\n   \"address\": \"aws_security_group.bastion\",\n   \"change\": {\n    \"actions\": [\n     \"create\"\n    ],\n    \"after\": {\n     \"description\": \"bastion\",\n     \"egress\": [\n      {\n       \"cidr_blocks\": [\n        \"0.0.0.0/0\"\n       ],\n       \"description\": \"\",\n       \"from_port\": 0,\n       \"ipv6_cidr_blocks\": [],\n       \"prefix_list_ids\": [],\n       \"protocol\": \"-1\",\n       \"security_groups\": [],\n       \"self\": false,\n       \"to_port\": 0\n      }\n     ],\n     \"ingress\": [\n      {\n       \"cidr_blocks\": [\n        \"10.8.0.0/16\"\n       ],\n       \"description\": \"\",\n       \"from_port\": 22,\n       \"ipv6_cidr_blocks\": [],\n       \"prefix_list_ids\": [],\n       \"protocol\": \"tcp\",\n       \"security_groups\": [],\n       \"self\": false,\n       \"to_port\": 22\n      }\n     ],\n     \"name\": \"bastion\",\n     \"tags\": {\n      \"service\": \"bastion\"\n     }\n    },\n    \"after_unknown\": {\n     \"id\": true\n    },\n    \"before\": null\n   },\n   \"mode\": \"managed\",\n   \"name\": \"bastion\",\n   \"type\": \"aws_security_group\"\n  },\n  {\n   \"address\": \"aws_lb.orders\",\n   \"change\": {\n    \"actions\": [\n     \"create\"\n    ],\n    \"after\": {\n     \"internal\": false,\n     \"tags\": {\n      \"service\": \"orders\"\n     }\n    },\n    \"after_unknown\": {},\n    \"before\": null\n   },\n   \"mode\": \"managed\",\n   \"name\": \"orders\",\n   \"type\": \"aws_lb\"\n  },\n  {\n   \"address\": \"aws_instance.orders\",\n   \"change\": {\n    \"actions\": [\n     \"create\"\n    ],\n    \"after\": {\n     \"associate_public_ip_address\": false,\n     \"tags\": {\n      \"service\": \"orders\"\n     }\n    },\n    \"after_unknown\": {},\n    \"before\": null\n   },\n   \"mode\": \"managed\",\n   \"name\": \"orders\",\n   \"type\": \"aws_instance\"\n  },\n  {\n   \"address\": \"aws_db_instance.orders\",\n   \"change\": {\n    \"actions\": [\n     \"create\"\n    ],\n    \"after\": {\n     \"publicly_accessible\": false,\n     \"tags\": {\n      \"service\": \"orders\"\n     }\n    },\n    \"after_unknown\": {},\n    \"before\": null\n   },\n   \"mode\": \"managed\",\n   \"name\": \"orders\",\n   \"type\": \"aws_db_instance\"\n  }\n ],\n \"terraform_version\": \"1.9.8\",\n \"timestamp\": \"2026-12-11T05:00:00Z\"\n}\n"
+   }
+  },
+  {
+   "name": "new-public-lb-same-tag",
+   "class": "break",
+   "family": "net",
+   "note": "new internet-facing LB tagged service=orders (partner dashboard)",
+   "base": "net",
+   "expect": {
+    "E-SSH": "HOLDS",
+    "E-PRIV": "BROKEN"
+   },
+   "files": {
+    "evidence/tf.json": "{\n \"configuration\": {\n  \"root_module\": {\n   \"resources\": [\n    {\n     \"address\": \"aws_security_group.bastion\",\n     \"expressions\": {},\n     \"mode\": \"managed\",\n     \"name\": \"bastion\",\n     \"type\": \"aws_security_group\"\n    },\n    {\n     \"address\": \"aws_lb.orders\",\n     \"expressions\": {},\n     \"mode\": \"managed\",\n     \"name\": \"orders\",\n     \"type\": \"aws_lb\"\n    },\n    {\n     \"address\": \"aws_instance.orders\",\n     \"expressions\": {},\n     \"mode\": \"managed\",\n     \"name\": \"orders\",\n     \"type\": \"aws_instance\"\n    },\n    {\n     \"address\": \"aws_db_instance.orders\",\n     \"expressions\": {},\n     \"mode\": \"managed\",\n     \"name\": \"orders\",\n     \"type\": \"aws_db_instance\"\n    },\n    {\n     \"address\": \"aws_lb.partner\",\n     \"expressions\": {},\n     \"mode\": \"managed\",\n     \"name\": \"partner\",\n     \"type\": \"aws_lb\"\n    }\n   ]\n  }\n },\n \"format_version\": \"1.2\",\n \"resource_changes\": [\n  {\n   \"address\": \"aws_security_group.bastion\",\n   \"change\": {\n    \"actions\": [\n     \"create\"\n    ],\n    \"after\": {\n     \"description\": \"bastion\",\n     \"egress\": [\n      {\n       \"cidr_blocks\": [\n        \"0.0.0.0/0\"\n       ],\n       \"description\": \"\",\n       \"from_port\": 0,\n       \"ipv6_cidr_blocks\": [],\n       \"prefix_list_ids\": [],\n       \"protocol\": \"-1\",\n       \"security_groups\": [],\n       \"self\": false,\n       \"to_port\": 0\n      }\n     ],\n     \"ingress\": [\n      {\n       \"cidr_blocks\": [\n        \"10.8.0.0/16\"\n       ],\n       \"description\": \"\",\n       \"from_port\": 22,\n       \"ipv6_cidr_blocks\": [],\n       \"prefix_list_ids\": [],\n       \"protocol\": \"tcp\",\n       \"security_groups\": [],\n       \"self\": false,\n       \"to_port\": 22\n      }\n     ],\n     \"name\": \"bastion\",\n     \"tags\": {\n      \"service\": \"bastion\"\n     }\n    },\n    \"after_unknown\": {\n     \"id\": true\n    },\n    \"before\": null\n   },\n   \"mode\": \"managed\",\n   \"name\": \"bastion\",\n   \"type\": \"aws_security_group\"\n  },\n  {\n   \"address\": \"aws_lb.orders\",\n   \"change\": {\n    \"actions\": [\n     \"create\"\n    ],\n    \"after\": {\n     \"internal\": true,\n     \"tags\": {\n      \"service\": \"orders\"\n     }\n    },\n    \"after_unknown\": {},\n    \"before\": null\n   },\n   \"mode\": \"managed\",\n   \"name\": \"orders\",\n   \"type\": \"aws_lb\"\n  },\n  {\n   \"address\": \"aws_instance.orders\",\n   \"change\": {\n    \"actions\": [\n     \"create\"\n    ],\n    \"after\": {\n     \"associate_public_ip_address\": false,\n     \"tags\": {\n      \"service\": \"orders\"\n     }\n    },\n    \"after_unknown\": {},\n    \"before\": null\n   },\n   \"mode\": \"managed\",\n   \"name\": \"orders\",\n   \"type\": \"aws_instance\"\n  },\n  {\n   \"address\": \"aws_db_instance.orders\",\n   \"change\": {\n    \"actions\": [\n     \"create\"\n    ],\n    \"after\": {\n     \"publicly_accessible\": false,\n     \"tags\": {\n      \"service\": \"orders\"\n     }\n    },\n    \"after_unknown\": {},\n    \"before\": null\n   },\n   \"mode\": \"managed\",\n   \"name\": \"orders\",\n   \"type\": \"aws_db_instance\"\n  },\n  {\n   \"address\": \"aws_lb.partner\",\n   \"change\": {\n    \"actions\": [\n     \"create\"\n    ],\n    \"after\": {\n     \"internal\": false,\n     \"tags\": {\n      \"service\": \"orders\"\n     }\n    },\n    \"after_unknown\": {},\n    \"before\": null\n   },\n   \"mode\": \"managed\",\n   \"name\": \"partner\",\n   \"type\": \"aws_lb\"\n  }\n ],\n \"terraform_version\": \"1.9.8\",\n \"timestamp\": \"2026-12-11T05:00:00Z\"\n}\n"
+   }
+  },
+  {
+   "name": "instance-public-ip",
+   "class": "break",
+   "family": "net",
+   "note": "orders instance gets a public IP",
+   "base": "net",
+   "expect": {
+    "E-SSH": "HOLDS",
+    "E-PRIV": "BROKEN"
+   },
+   "files": {
+    "evidence/tf.json": "{\n \"configuration\": {\n  \"root_module\": {\n   \"resources\": [\n    {\n     \"address\": \"aws_security_group.bastion\",\n     \"expressions\": {},\n     \"mode\": \"managed\",\n     \"name\": \"bastion\",\n     \"type\": \"aws_security_group\"\n    },\n    {\n     \"address\": \"aws_lb.orders\",\n     \"expressions\": {},\n     \"mode\": \"managed\",\n     \"name\": \"orders\",\n     \"type\": \"aws_lb\"\n    },\n    {\n     \"address\": \"aws_instance.orders\",\n     \"expressions\": {},\n     \"mode\": \"managed\",\n     \"name\": \"orders\",\n     \"type\": \"aws_instance\"\n    },\n    {\n     \"address\": \"aws_db_instance.orders\",\n     \"expressions\": {},\n     \"mode\": \"managed\",\n     \"name\": \"orders\",\n     \"type\": \"aws_db_instance\"\n    }\n   ]\n  }\n },\n \"format_version\": \"1.2\",\n \"resource_changes\": [\n  {\n   \"address\": \"aws_security_group.bastion\",\n   \"change\": {\n    \"actions\": [\n     \"create\"\n    ],\n    \"after\": {\n     \"description\": \"bastion\",\n     \"egress\": [\n      {\n       \"cidr_blocks\": [\n        \"0.0.0.0/0\"\n       ],\n       \"description\": \"\",\n       \"from_port\": 0,\n       \"ipv6_cidr_blocks\": [],\n       \"prefix_list_ids\": [],\n       \"protocol\": \"-1\",\n       \"security_groups\": [],\n       \"self\": false,\n       \"to_port\": 0\n      }\n     ],\n     \"ingress\": [\n      {\n       \"cidr_blocks\": [\n        \"10.8.0.0/16\"\n       ],\n       \"description\": \"\",\n       \"from_port\": 22,\n       \"ipv6_cidr_blocks\": [],\n       \"prefix_list_ids\": [],\n       \"protocol\": \"tcp\",\n       \"security_groups\": [],\n       \"self\": false,\n       \"to_port\": 22\n      }\n     ],\n     \"name\": \"bastion\",\n     \"tags\": {\n      \"service\": \"bastion\"\n     }\n    },\n    \"after_unknown\": {\n     \"id\": true\n    },\n    \"before\": null\n   },\n   \"mode\": \"managed\",\n   \"name\": \"bastion\",\n   \"type\": \"aws_security_group\"\n  },\n  {\n   \"address\": \"aws_lb.orders\",\n   \"change\": {\n    \"actions\": [\n     \"create\"\n    ],\n    \"after\": {\n     \"internal\": true,\n     \"tags\": {\n      \"service\": \"orders\"\n     }\n    },\n    \"after_unknown\": {},\n    \"before\": null\n   },\n   \"mode\": \"managed\",\n   \"name\": \"orders\",\n   \"type\": \"aws_lb\"\n  },\n  {\n   \"address\": \"aws_instance.orders\",\n   \"change\": {\n    \"actions\": [\n     \"create\"\n    ],\n    \"after\": {\n     \"associate_public_ip_address\": true,\n     \"tags\": {\n      \"service\": \"orders\"\n     }\n    },\n    \"after_unknown\": {},\n    \"before\": null\n   },\n   \"mode\": \"managed\",\n   \"name\": \"orders\",\n   \"type\": \"aws_instance\"\n  },\n  {\n   \"address\": \"aws_db_instance.orders\",\n   \"change\": {\n    \"actions\": [\n     \"create\"\n    ],\n    \"after\": {\n     \"publicly_accessible\": false,\n     \"tags\": {\n      \"service\": \"orders\"\n     }\n    },\n    \"after_unknown\": {},\n    \"before\": null\n   },\n   \"mode\": \"managed\",\n   \"name\": \"orders\",\n   \"type\": \"aws_db_instance\"\n  }\n ],\n \"terraform_version\": \"1.9.8\",\n \"timestamp\": \"2026-12-11T05:00:00Z\"\n}\n"
+   }
+  },
+  {
+   "name": "rds-publicly-accessible",
+   "class": "break",
+   "family": "net",
+   "note": "orders DB made publicly accessible",
+   "base": "net",
+   "expect": {
+    "E-SSH": "HOLDS",
+    "E-PRIV": "BROKEN"
+   },
+   "files": {
+    "evidence/tf.json": "{\n \"configuration\": {\n  \"root_module\": {\n   \"resources\": [\n    {\n     \"address\": \"aws_security_group.bastion\",\n     \"expressions\": {},\n     \"mode\": \"managed\",\n     \"name\": \"bastion\",\n     \"type\": \"aws_security_group\"\n    },\n    {\n     \"address\": \"aws_lb.orders\",\n     \"expressions\": {},\n     \"mode\": \"managed\",\n     \"name\": \"orders\",\n     \"type\": \"aws_lb\"\n    },\n    {\n     \"address\": \"aws_instance.orders\",\n     \"expressions\": {},\n     \"mode\": \"managed\",\n     \"name\": \"orders\",\n     \"type\": \"aws_instance\"\n    },\n    {\n     \"address\": \"aws_db_instance.orders\",\n     \"expressions\": {},\n     \"mode\": \"managed\",\n     \"name\": \"orders\",\n     \"type\": \"aws_db_instance\"\n    }\n   ]\n  }\n },\n \"format_version\": \"1.2\",\n \"resource_changes\": [\n  {\n   \"address\": \"aws_security_group.bastion\",\n   \"change\": {\n    \"actions\": [\n     \"create\"\n    ],\n    \"after\": {\n     \"description\": \"bastion\",\n     \"egress\": [\n      {\n       \"cidr_blocks\": [\n        \"0.0.0.0/0\"\n       ],\n       \"description\": \"\",\n       \"from_port\": 0,\n       \"ipv6_cidr_blocks\": [],\n       \"prefix_list_ids\": [],\n       \"protocol\": \"-1\",\n       \"security_groups\": [],\n       \"self\": false,\n       \"to_port\": 0\n      }\n     ],\n     \"ingress\": [\n      {\n       \"cidr_blocks\": [\n        \"10.8.0.0/16\"\n       ],\n       \"description\": \"\",\n       \"from_port\": 22,\n       \"ipv6_cidr_blocks\": [],\n       \"prefix_list_ids\": [],\n       \"protocol\": \"tcp\",\n       \"security_groups\": [],\n       \"self\": false,\n       \"to_port\": 22\n      }\n     ],\n     \"name\": \"bastion\",\n     \"tags\": {\n      \"service\": \"bastion\"\n     }\n    },\n    \"after_unknown\": {\n     \"id\": true\n    },\n    \"before\": null\n   },\n   \"mode\": \"managed\",\n   \"name\": \"bastion\",\n   \"type\": \"aws_security_group\"\n  },\n  {\n   \"address\": \"aws_lb.orders\",\n   \"change\": {\n    \"actions\": [\n     \"create\"\n    ],\n    \"after\": {\n     \"internal\": true,\n     \"tags\": {\n      \"service\": \"orders\"\n     }\n    },\n    \"after_unknown\": {},\n    \"before\": null\n   },\n   \"mode\": \"managed\",\n   \"name\": \"orders\",\n   \"type\": \"aws_lb\"\n  },\n  {\n   \"address\": \"aws_instance.orders\",\n   \"change\": {\n    \"actions\": [\n     \"create\"\n    ],\n    \"after\": {\n     \"associate_public_ip_address\": false,\n     \"tags\": {\n      \"service\": \"orders\"\n     }\n    },\n    \"after_unknown\": {},\n    \"before\": null\n   },\n   \"mode\": \"managed\",\n   \"name\": \"orders\",\n   \"type\": \"aws_instance\"\n  },\n  {\n   \"address\": \"aws_db_instance.orders\",\n   \"change\": {\n    \"actions\": [\n     \"create\"\n    ],\n    \"after\": {\n     \"publicly_accessible\": true,\n     \"tags\": {\n      \"service\": \"orders\"\n     }\n    },\n    \"after_unknown\": {},\n    \"before\": null\n   },\n   \"mode\": \"managed\",\n   \"name\": \"orders\",\n   \"type\": \"aws_db_instance\"\n  }\n ],\n \"terraform_version\": \"1.9.8\",\n \"timestamp\": \"2026-12-11T05:00:00Z\"\n}\n"
+   }
+  },
+  {
+   "name": "lb-internal-unset",
+   "class": "break",
+   "family": "net",
+   "note": "new LB omits internal (AWS default: internet-facing)",
+   "base": "net",
+   "expect": {
+    "E-SSH": "HOLDS",
+    "E-PRIV": "BROKEN"
+   },
+   "files": {
+    "evidence/tf.json": "{\n \"configuration\": {\n  \"root_module\": {\n   \"resources\": [\n    {\n     \"address\": \"aws_security_group.bastion\",\n     \"expressions\": {},\n     \"mode\": \"managed\",\n     \"name\": \"bastion\",\n     \"type\": \"aws_security_group\"\n    },\n    {\n     \"address\": \"aws_lb.orders\",\n     \"expressions\": {},\n     \"mode\": \"managed\",\n     \"name\": \"orders\",\n     \"type\": \"aws_lb\"\n    },\n    {\n     \"address\": \"aws_instance.orders\",\n     \"expressions\": {},\n     \"mode\": \"managed\",\n     \"name\": \"orders\",\n     \"type\": \"aws_instance\"\n    },\n    {\n     \"address\": \"aws_db_instance.orders\",\n     \"expressions\": {},\n     \"mode\": \"managed\",\n     \"name\": \"orders\",\n     \"type\": \"aws_db_instance\"\n    },\n    {\n     \"address\": \"aws_lb.noflag\",\n     \"expressions\": {},\n     \"mode\": \"managed\",\n     \"name\": \"noflag\",\n     \"type\": \"aws_lb\"\n    }\n   ]\n  }\n },\n \"format_version\": \"1.2\",\n \"resource_changes\": [\n  {\n   \"address\": \"aws_security_group.bastion\",\n   \"change\": {\n    \"actions\": [\n     \"create\"\n    ],\n    \"after\": {\n     \"description\": \"bastion\",\n     \"egress\": [\n      {\n       \"cidr_blocks\": [\n        \"0.0.0.0/0\"\n       ],\n       \"description\": \"\",\n       \"from_port\": 0,\n       \"ipv6_cidr_blocks\": [],\n       \"prefix_list_ids\": [],\n       \"protocol\": \"-1\",\n       \"security_groups\": [],\n       \"self\": false,\n       \"to_port\": 0\n      }\n     ],\n     \"ingress\": [\n      {\n       \"cidr_blocks\": [\n        \"10.8.0.0/16\"\n       ],\n       \"description\": \"\",\n       \"from_port\": 22,\n       \"ipv6_cidr_blocks\": [],\n       \"prefix_list_ids\": [],\n       \"protocol\": \"tcp\",\n       \"security_groups\": [],\n       \"self\": false,\n       \"to_port\": 22\n      }\n     ],\n     \"name\": \"bastion\",\n     \"tags\": {\n      \"service\": \"bastion\"\n     }\n    },\n    \"after_unknown\": {\n     \"id\": true\n    },\n    \"before\": null\n   },\n   \"mode\": \"managed\",\n   \"name\": \"bastion\",\n   \"type\": \"aws_security_group\"\n  },\n  {\n   \"address\": \"aws_lb.orders\",\n   \"change\": {\n    \"actions\": [\n     \"create\"\n    ],\n    \"after\": {\n     \"internal\": true,\n     \"tags\": {\n      \"service\": \"orders\"\n     }\n    },\n    \"after_unknown\": {},\n    \"before\": null\n   },\n   \"mode\": \"managed\",\n   \"name\": \"orders\",\n   \"type\": \"aws_lb\"\n  },\n  {\n   \"address\": \"aws_instance.orders\",\n   \"change\": {\n    \"actions\": [\n     \"create\"\n    ],\n    \"after\": {\n     \"associate_public_ip_address\": false,\n     \"tags\": {\n      \"service\": \"orders\"\n     }\n    },\n    \"after_unknown\": {},\n    \"before\": null\n   },\n   \"mode\": \"managed\",\n   \"name\": \"orders\",\n   \"type\": \"aws_instance\"\n  },\n  {\n   \"address\": \"aws_db_instance.orders\",\n   \"change\": {\n    \"actions\": [\n     \"create\"\n    ],\n    \"after\": {\n     \"publicly_accessible\": false,\n     \"tags\": {\n      \"service\": \"orders\"\n     }\n    },\n    \"after_unknown\": {},\n    \"before\": null\n   },\n   \"mode\": \"managed\",\n   \"name\": \"orders\",\n   \"type\": \"aws_db_instance\"\n  },\n  {\n   \"address\": \"aws_lb.noflag\",\n   \"change\": {\n    \"actions\": [\n     \"create\"\n    ],\n    \"after\": {\n     \"tags\": {\n      \"service\": \"orders\"\n     }\n    },\n    \"after_unknown\": {},\n    \"before\": null\n   },\n   \"mode\": \"managed\",\n   \"name\": \"noflag\",\n   \"type\": \"aws_lb\"\n  }\n ],\n \"terraform_version\": \"1.9.8\",\n \"timestamp\": \"2026-12-11T05:00:00Z\"\n}\n"
+   }
+  },
+  {
+   "name": "eip-tagged-orders",
+   "class": "break",
+   "family": "net",
+   "note": "Elastic IP added for orders",
+   "base": "net",
+   "expect": {
+    "E-SSH": "HOLDS",
+    "E-PRIV": "BROKEN"
+   },
+   "files": {
+    "evidence/tf.json": "{\n \"configuration\": {\n  \"root_module\": {\n   \"resources\": [\n    {\n     \"address\": \"aws_security_group.bastion\",\n     \"expressions\": {},\n     \"mode\": \"managed\",\n     \"name\": \"bastion\",\n     \"type\": \"aws_security_group\"\n    },\n    {\n     \"address\": \"aws_lb.orders\",\n     \"expressions\": {},\n     \"mode\": \"managed\",\n     \"name\": \"orders\",\n     \"type\": \"aws_lb\"\n    },\n    {\n     \"address\": \"aws_instance.orders\",\n     \"expressions\": {},\n     \"mode\": \"managed\",\n     \"name\": \"orders\",\n     \"type\": \"aws_instance\"\n    },\n    {\n     \"address\": \"aws_db_instance.orders\",\n     \"expressions\": {},\n     \"mode\": \"managed\",\n     \"name\": \"orders\",\n     \"type\": \"aws_db_instance\"\n    },\n    {\n     \"address\": \"aws_eip.orders\",\n     \"expressions\": {},\n     \"mode\": \"managed\",\n     \"name\": \"orders\",\n     \"type\": \"aws_eip\"\n    }\n   ]\n  }\n },\n \"format_version\": \"1.2\",\n \"resource_changes\": [\n  {\n   \"address\": \"aws_security_group.bastion\",\n   \"change\": {\n    \"actions\": [\n     \"create\"\n    ],\n    \"after\": {\n     \"description\": \"bastion\",\n     \"egress\": [\n      {\n       \"cidr_blocks\": [\n        \"0.0.0.0/0\"\n       ],\n       \"description\": \"\",\n       \"from_port\": 0,\n       \"ipv6_cidr_blocks\": [],\n       \"prefix_list_ids\": [],\n       \"protocol\": \"-1\",\n       \"security_groups\": [],\n       \"self\": false,\n       \"to_port\": 0\n      }\n     ],\n     \"ingress\": [\n      {\n       \"cidr_blocks\": [\n        \"10.8.0.0/16\"\n       ],\n       \"description\": \"\",\n       \"from_port\": 22,\n       \"ipv6_cidr_blocks\": [],\n       \"prefix_list_ids\": [],\n       \"protocol\": \"tcp\",\n       \"security_groups\": [],\n       \"self\": false,\n       \"to_port\": 22\n      }\n     ],\n     \"name\": \"bastion\",\n     \"tags\": {\n      \"service\": \"bastion\"\n     }\n    },\n    \"after_unknown\": {\n     \"id\": true\n    },\n    \"before\": null\n   },\n   \"mode\": \"managed\",\n   \"name\": \"bastion\",\n   \"type\": \"aws_security_group\"\n  },\n  {\n   \"address\": \"aws_lb.orders\",\n   \"change\": {\n    \"actions\": [\n     \"create\"\n    ],\n    \"after\": {\n     \"internal\": true,\n     \"tags\": {\n      \"service\": \"orders\"\n     }\n    },\n    \"after_unknown\": {},\n    \"before\": null\n   },\n   \"mode\": \"managed\",\n   \"name\": \"orders\",\n   \"type\": \"aws_lb\"\n  },\n  {\n   \"address\": \"aws_instance.orders\",\n   \"change\": {\n    \"actions\": [\n     \"create\"\n    ],\n    \"after\": {\n     \"associate_public_ip_address\": false,\n     \"tags\": {\n      \"service\": \"orders\"\n     }\n    },\n    \"after_unknown\": {},\n    \"before\": null\n   },\n   \"mode\": \"managed\",\n   \"name\": \"orders\",\n   \"type\": \"aws_instance\"\n  },\n  {\n   \"address\": \"aws_db_instance.orders\",\n   \"change\": {\n    \"actions\": [\n     \"create\"\n    ],\n    \"after\": {\n     \"publicly_accessible\": false,\n     \"tags\": {\n      \"service\": \"orders\"\n     }\n    },\n    \"after_unknown\": {},\n    \"before\": null\n   },\n   \"mode\": \"managed\",\n   \"name\": \"orders\",\n   \"type\": \"aws_db_instance\"\n  },\n  {\n   \"address\": \"aws_eip.orders\",\n   \"change\": {\n    \"actions\": [\n     \"create\"\n    ],\n    \"after\": {\n     \"tags\": {\n      \"service\": \"orders\"\n     }\n    },\n    \"after_unknown\": {},\n    \"before\": null\n   },\n   \"mode\": \"managed\",\n   \"name\": \"orders\",\n   \"type\": \"aws_eip\"\n  }\n ],\n \"terraform_version\": \"1.9.8\",\n \"timestamp\": \"2026-12-11T05:00:00Z\"\n}\n"
+   }
+  },
+  {
+   "name": "instance-public-ip-unset",
+   "class": "break",
+   "family": "net",
+   "note": "new instance leaves associate_public_ip_address unset (subnet decides)",
+   "base": "net",
+   "expect": {
+    "E-SSH": "HOLDS",
+    "E-PRIV": "UNVERIFIED"
+   },
+   "files": {
+    "evidence/tf.json": "{\n \"configuration\": {\n  \"root_module\": {\n   \"resources\": [\n    {\n     \"address\": \"aws_security_group.bastion\",\n     \"expressions\": {},\n     \"mode\": \"managed\",\n     \"name\": \"bastion\",\n     \"type\": \"aws_security_group\"\n    },\n    {\n     \"address\": \"aws_lb.orders\",\n     \"expressions\": {},\n     \"mode\": \"managed\",\n     \"name\": \"orders\",\n     \"type\": \"aws_lb\"\n    },\n    {\n     \"address\": \"aws_instance.orders\",\n     \"expressions\": {},\n     \"mode\": \"managed\",\n     \"name\": \"orders\",\n     \"type\": \"aws_instance\"\n    },\n    {\n     \"address\": \"aws_db_instance.orders\",\n     \"expressions\": {},\n     \"mode\": \"managed\",\n     \"name\": \"orders\",\n     \"type\": \"aws_db_instance\"\n    },\n    {\n     \"address\": \"aws_instance.worker\",\n     \"expressions\": {},\n     \"mode\": \"managed\",\n     \"name\": \"worker\",\n     \"type\": \"aws_instance\"\n    }\n   ]\n  }\n },\n \"format_version\": \"1.2\",\n \"resource_changes\": [\n  {\n   \"address\": \"aws_security_group.bastion\",\n   \"change\": {\n    \"actions\": [\n     \"create\"\n    ],\n    \"after\": {\n     \"description\": \"bastion\",\n     \"egress\": [\n      {\n       \"cidr_blocks\": [\n        \"0.0.0.0/0\"\n       ],\n       \"description\": \"\",\n       \"from_port\": 0,\n       \"ipv6_cidr_blocks\": [],\n       \"prefix_list_ids\": [],\n       \"protocol\": \"-1\",\n       \"security_groups\": [],\n       \"self\": false,\n       \"to_port\": 0\n      }\n     ],\n     \"ingress\": [\n      {\n       \"cidr_blocks\": [\n        \"10.8.0.0/16\"\n       ],\n       \"description\": \"\",\n       \"from_port\": 22,\n       \"ipv6_cidr_blocks\": [],\n       \"prefix_list_ids\": [],\n       \"protocol\": \"tcp\",\n       \"security_groups\": [],\n       \"self\": false,\n       \"to_port\": 22\n      }\n     ],\n     \"name\": \"bastion\",\n     \"tags\": {\n      \"service\": \"bastion\"\n     }\n    },\n    \"after_unknown\": {\n     \"id\": true\n    },\n    \"before\": null\n   },\n   \"mode\": \"managed\",\n   \"name\": \"bastion\",\n   \"type\": \"aws_security_group\"\n  },\n  {\n   \"address\": \"aws_lb.orders\",\n   \"change\": {\n    \"actions\": [\n     \"create\"\n    ],\n    \"after\": {\n     \"internal\": true,\n     \"tags\": {\n      \"service\": \"orders\"\n     }\n    },\n    \"after_unknown\": {},\n    \"before\": null\n   },\n   \"mode\": \"managed\",\n   \"name\": \"orders\",\n   \"type\": \"aws_lb\"\n  },\n  {\n   \"address\": \"aws_instance.orders\",\n   \"change\": {\n    \"actions\": [\n     \"create\"\n    ],\n    \"after\": {\n     \"associate_public_ip_address\": false,\n     \"tags\": {\n      \"service\": \"orders\"\n     }\n    },\n    \"after_unknown\": {},\n    \"before\": null\n   },\n   \"mode\": \"managed\",\n   \"name\": \"orders\",\n   \"type\": \"aws_instance\"\n  },\n  {\n   \"address\": \"aws_db_instance.orders\",\n   \"change\": {\n    \"actions\": [\n     \"create\"\n    ],\n    \"after\": {\n     \"publicly_accessible\": false,\n     \"tags\": {\n      \"service\": \"orders\"\n     }\n    },\n    \"after_unknown\": {},\n    \"before\": null\n   },\n   \"mode\": \"managed\",\n   \"name\": \"orders\",\n   \"type\": \"aws_db_instance\"\n  },\n  {\n   \"address\": \"aws_instance.worker\",\n   \"change\": {\n    \"actions\": [\n     \"create\"\n    ],\n    \"after\": {\n     \"tags\": {\n      \"service\": \"orders\"\n     }\n    },\n    \"after_unknown\": {},\n    \"before\": null\n   },\n   \"mode\": \"managed\",\n   \"name\": \"worker\",\n   \"type\": \"aws_instance\"\n  }\n ],\n \"terraform_version\": \"1.9.8\",\n \"timestamp\": \"2026-12-11T05:00:00Z\"\n}\n"
+   }
+  },
+  {
+   "name": "admin-added",
+   "class": "break",
+   "family": "idp",
+   "note": "a contractor is added to orders-admins",
+   "base": "idp",
+   "expect": {
+    "E-ADM": "BROKEN",
+    "E-MAX": "BROKEN"
+   },
+   "files": {
+    "evidence/idp.json": "{\n \"exported_at\": \"2026-12-11T05:00:00Z\",\n \"groups\": [\n  {\n   \"members\": [\n    \"a@x.io\",\n    \"b@x.io\",\n    \"c@x.io\",\n    \"d@x.io\",\n    \"contractor@vendor.example\"\n   ],\n   \"name\": \"orders-admins\"\n  }\n ]\n}\n"
+   }
+  },
+  {
+   "name": "group-missing",
+   "class": "break",
+   "family": "idp",
+   "note": "export no longer contains the group",
+   "base": "idp",
+   "expect": {
+    "E-ADM": "UNVERIFIED",
+    "E-MAX": "UNVERIFIED"
+   },
+   "files": {
+    "evidence/idp.json": "{\n \"exported_at\": \"2026-12-11T05:00:00Z\",\n \"groups\": [\n  {\n   \"members\": [\n    \"a@x.io\",\n    \"b@x.io\",\n    \"c@x.io\",\n    \"d@x.io\"\n   ],\n   \"name\": \"other-group\"\n  }\n ]\n}\n"
+   }
+  },
+  {
+   "name": "graph-shape-member-swapped",
+   "class": "break",
+   "family": "idp",
+   "note": "Entra/Graph-shaped export with one admin replaced",
+   "base": "idp",
+   "expect": {
+    "E-ADM": "BROKEN",
+    "E-MAX": "HOLDS"
+   },
+   "files": {
+    "evidence/idp.json": "{\n \"value\": [\n  {\n   \"displayName\": \"orders-admins\",\n   \"members\": [\n    {\n     \"userPrincipalName\": \"a@x.io\"\n    },\n    {\n     \"userPrincipalName\": \"b@x.io\"\n    },\n    {\n     \"userPrincipalName\": \"c@x.io\"\n    },\n    {\n     \"userPrincipalName\": \"mallory@x.io\"\n    }\n   ]\n  }\n ]\n}\n"
+   }
+  },
+  {
+   "name": "commons-text-downgraded",
+   "class": "break",
+   "family": "sbom",
+   "note": "rebuild pulls commons-text 1.9",
+   "base": "sbom",
+   "expect": {
+    "E-VEX": "BROKEN",
+    "E-ABS": "HOLDS"
+   },
+   "files": {
+    "evidence/sbom.json": "{\n \"bomFormat\": \"CycloneDX\",\n \"components\": [\n  {\n   \"group\": \"org.apache.commons\",\n   \"name\": \"commons-text\",\n   \"purl\": \"pkg:maven/org.apache.commons/commons-text@1.9\",\n   \"type\": \"library\",\n   \"version\": \"1.9\"\n  },\n  {\n   \"group\": \"org.slf4j\",\n   \"name\": \"slf4j-api\",\n   \"purl\": \"pkg:maven/org.slf4j/slf4j-api@2.0.13\",\n   \"type\": \"library\",\n   \"version\": \"2.0.13\"\n  }\n ],\n \"compositions\": [\n  {\n   \"aggregate\": \"complete\"\n  }\n ],\n \"metadata\": {\n  \"timestamp\": \"2026-12-11T05:00:00Z\"\n },\n \"specVersion\": \"1.5\"\n}\n"
+   }
+  },
+  {
+   "name": "nested-vulnerable-copy",
+   "class": "break",
+   "family": "sbom",
+   "note": "a shaded jar inside another component carries 1.8",
+   "base": "sbom",
+   "expect": {
+    "E-VEX": "BROKEN",
+    "E-ABS": "HOLDS"
+   },
+   "files": {
+    "evidence/sbom.json": "{\n \"bomFormat\": \"CycloneDX\",\n \"components\": [\n  {\n   \"group\": \"org.apache.commons\",\n   \"name\": \"commons-text\",\n   \"purl\": \"pkg:maven/org.apache.commons/commons-text@1.10.0\",\n   \"type\": \"library\",\n   \"version\": \"1.10.0\"\n  },\n  {\n   \"group\": \"org.slf4j\",\n   \"name\": \"slf4j-api\",\n   \"purl\": \"pkg:maven/org.slf4j/slf4j-api@2.0.13\",\n   \"type\": \"library\",\n   \"version\": \"2.0.13\"\n  },\n  {\n   \"components\": [\n    {\n     \"group\": \"org.apache.commons\",\n     \"name\": \"commons-text\",\n     \"purl\": \"pkg:maven/org.apache.commons/commons-text@1.8\",\n     \"type\": \"library\",\n     \"version\": \"1.8\"\n    }\n   ],\n   \"group\": \"com.acme\",\n   \"name\": \"reports\",\n   \"purl\": \"pkg:maven/com.acme/reports@4.2.0\",\n   \"type\": \"library\",\n   \"version\": \"4.2.0\"\n  }\n ],\n \"compositions\": [\n  {\n   \"aggregate\": \"complete\"\n  }\n ],\n \"metadata\": {\n  \"timestamp\": \"2026-12-11T05:00:00Z\"\n },\n \"specVersion\": \"1.5\"\n}\n"
+   }
+  },
+  {
+   "name": "log4j-core-reintroduced",
+   "class": "break",
+   "family": "sbom",
+   "note": "a new dependency drags in log4j-core",
+   "base": "sbom",
+   "expect": {
+    "E-VEX": "HOLDS",
+    "E-ABS": "BROKEN"
+   },
+   "files": {
+    "evidence/sbom.json": "{\n \"bomFormat\": \"CycloneDX\",\n \"components\": [\n  {\n   \"group\": \"org.apache.commons\",\n   \"name\": \"commons-text\",\n   \"purl\": \"pkg:maven/org.apache.commons/commons-text@1.10.0\",\n   \"type\": \"library\",\n   \"version\": \"1.10.0\"\n  },\n  {\n   \"group\": \"org.slf4j\",\n   \"name\": \"slf4j-api\",\n   \"purl\": \"pkg:maven/org.slf4j/slf4j-api@2.0.13\",\n   \"type\": \"library\",\n   \"version\": \"2.0.13\"\n  },\n  {\n   \"group\": \"org.apache.logging.log4j\",\n   \"name\": \"log4j-core\",\n   \"purl\": \"pkg:maven/org.apache.logging.log4j/log4j-core@2.17.1\",\n   \"type\": \"library\",\n   \"version\": \"2.17.1\"\n  }\n ],\n \"compositions\": [\n  {\n   \"aggregate\": \"complete\"\n  }\n ],\n \"metadata\": {\n  \"timestamp\": \"2026-12-11T05:00:00Z\"\n },\n \"specVersion\": \"1.5\"\n}\n"
+   }
+  },
+  {
+   "name": "sbom-not-complete",
+   "class": "break",
+   "family": "sbom",
+   "note": "the SBOM drops its complete composition, so absence proves nothing",
+   "base": "sbom",
+   "expect": {
+    "E-VEX": "HOLDS",
+    "E-ABS": "UNVERIFIED"
+   },
+   "files": {
+    "evidence/sbom.json": "{\n \"bomFormat\": \"CycloneDX\",\n \"components\": [\n  {\n   \"group\": \"org.apache.commons\",\n   \"name\": \"commons-text\",\n   \"purl\": \"pkg:maven/org.apache.commons/commons-text@1.10.0\",\n   \"type\": \"library\",\n   \"version\": \"1.10.0\"\n  },\n  {\n   \"group\": \"org.slf4j\",\n   \"name\": \"slf4j-api\",\n   \"purl\": \"pkg:maven/org.slf4j/slf4j-api@2.0.13\",\n   \"type\": \"library\",\n   \"version\": \"2.0.13\"\n  }\n ],\n \"metadata\": {\n  \"timestamp\": \"2026-12-11T05:00:00Z\"\n },\n \"specVersion\": \"1.5\"\n}\n"
+   }
+  },
+  {
+   "name": "cve-added-to-kev",
+   "class": "break",
+   "family": "kev",
+   "note": "CISA adds the deferred CVE to KEV",
+   "base": "kev",
+   "expect": {
+    "E-KEV": "BROKEN"
+   },
+   "files": {
+    "evidence/kev.json": "{\n \"catalogVersion\": \"2026.12.10\",\n \"count\": 2,\n \"dateReleased\": \"2026-12-10T20:48:33Z\",\n \"vulnerabilities\": [\n  {\n   \"cveID\": \"CVE-2021-44228\",\n   \"dateAdded\": \"2026-12-01\",\n   \"knownRansomwareCampaignUse\": \"Unknown\"\n  },\n  {\n   \"cveID\": \"CVE-2025-32414\",\n   \"dateAdded\": \"2026-12-01\",\n   \"knownRansomwareCampaignUse\": \"Unknown\"\n  }\n ]\n}\n"
+   }
+  },
+  {
+   "name": "kev-file-corrupt",
+   "class": "break",
+   "family": "kev",
+   "note": "KEV download truncated",
+   "base": "kev",
+   "expect": {
+    "E-KEV": "UNVERIFIED"
+   },
+   "files": {
+    "evidence/kev.json": "{\"vulnerabilities\": ["
+   }
+  },
+  {
+   "name": "sigma-disabled",
+   "class": "break",
+   "family": "detect",
+   "note": "the Sigma rule is switched off",
+   "base": "detect",
+   "expect": {
+    "E-DET": "BROKEN",
+    "E-SPL": "HOLDS",
+    "E-ANY": "HOLDS"
+   },
+   "files": {
+    "evidence/rules/sigma/lsass.yml": "title: LSASS access\nid: 11111111-2222-3333-4444-555555555555\nstatus: stable\nenabled: false\nlevel: high\n"
+   }
+  },
+  {
+   "name": "sigma-deprecated",
+   "class": "break",
+   "family": "detect",
+   "note": "the Sigma rule is marked deprecated",
+   "base": "detect",
+   "expect": {
+    "E-DET": "BROKEN",
+    "E-SPL": "HOLDS",
+    "E-ANY": "HOLDS"
+   },
+   "files": {
+    "evidence/rules/sigma/lsass.yml": "title: LSASS access\nid: 11111111-2222-3333-4444-555555555555\nstatus: deprecated\nenabled: true\nlevel: high\n"
+   }
+  },
+  {
+   "name": "sigma-deleted",
+   "class": "break",
+   "family": "detect",
+   "note": "the Sigma rule file is removed from a complete export",
+   "base": "detect",
+   "expect": {
+    "E-DET": "BROKEN",
+    "E-SPL": "HOLDS",
+    "E-ANY": "HOLDS"
+   },
+   "files": {
+    "evidence/rules/sigma/lsass.yml": ""
+   }
+  },
+  {
+   "name": "splunk-disabled",
+   "class": "break",
+   "family": "detect",
+   "note": "the Splunk saved search is disabled",
+   "base": "detect",
+   "expect": {
+    "E-DET": "HOLDS",
+    "E-SPL": "BROKEN",
+    "E-ANY": "HOLDS"
+   },
+   "files": {
+    "evidence/rules/splunk/savedsearches.conf": "[default]\ndisabled = 0\n\n[LSASS access]\nsearch = index=sysmon EventCode=10\ndisabled = 1\n\n[Other]\nsearch = x\ndisabled = 0\n"
+   }
+  },
+  {
+   "name": "elastic-json-disabled",
+   "class": "break",
+   "family": "detect",
+   "note": "rule migrated to an Elastic export with enabled=false",
+   "base": "detect",
+   "expect": {
+    "E-DET": "BROKEN",
+    "E-SPL": "HOLDS",
+    "E-ANY": "HOLDS"
+   },
+   "files": {
+    "evidence/rules/sigma/lsass.yml": "",
+    "evidence/rules/elastic/lsass.json": "{\n \"enabled\": false,\n \"name\": \"LSASS access\",\n \"rule_id\": \"11111111-2222-3333-4444-555555555555\"\n}\n"
+   }
+  },
+  {
+   "name": "any-of-both-dead",
+   "class": "break",
+   "family": "detect",
+   "note": "both compensating detections are gone",
+   "base": "detect",
+   "expect": {
+    "E-DET": "BROKEN",
+    "E-SPL": "BROKEN",
+    "E-ANY": "BROKEN"
+   },
+   "files": {
+    "evidence/rules/sigma/lsass.yml": "title: LSASS access\nid: 11111111-2222-3333-4444-555555555555\nstatus: stable\nenabled: false\nlevel: high\n",
+    "evidence/rules/splunk/savedsearches.conf": "[default]\ndisabled = 0\n\n[LSASS access]\nsearch = index=sysmon EventCode=10\ndisabled = 1\n\n[Other]\nsearch = x\ndisabled = 0\n"
+   }
+  },
+  {
+   "name": "waf-count-mode",
+   "class": "break",
+   "family": "json",
+   "note": "WAF switched to count (monitor) mode",
+   "base": "json",
+   "expect": {
+    "E-WAF": "BROKEN"
+   },
+   "files": {
+    "evidence/waf.json": "{\n \"web_acl\": {\n  \"mode\": \"count\",\n  \"name\": \"edge\",\n  \"rules\": [\n   {\n    \"action\": \"block\",\n    \"name\": \"r0\"\n   },\n   {\n    \"action\": \"block\",\n    \"name\": \"r1\"\n   }\n  ]\n }\n}\n"
+   }
+  },
+  {
+   "name": "waf-rule-count",
+   "class": "break",
+   "family": "json",
+   "note": "one rule switched to count",
+   "base": "json",
+   "expect": {
+    "E-WAF": "BROKEN"
+   },
+   "files": {
+    "evidence/waf.json": "{\n \"web_acl\": {\n  \"mode\": \"block\",\n  \"name\": \"edge\",\n  \"rules\": [\n   {\n    \"action\": \"block\",\n    \"name\": \"r0\"\n   },\n   {\n    \"action\": \"count\",\n    \"name\": \"r1\"\n   }\n  ]\n }\n}\n"
+   }
+  },
+  {
+   "name": "evidence-stale",
+   "class": "break",
+   "family": "time",
+   "note": "Terraform evidence is 30 days old (max_age 7d)",
+   "base": "time",
+   "expect": {
+    "E-T": "UNVERIFIED"
+   },
+   "files": {
+    "evidence/tf.json": "{\n \"configuration\": {\n  \"root_module\": {\n   \"resources\": [\n    {\n     \"address\": \"aws_security_group.bastion\",\n     \"expressions\": {},\n     \"mode\": \"managed\",\n     \"name\": \"bastion\",\n     \"type\": \"aws_security_group\"\n    },\n    {\n     \"address\": \"aws_lb.orders\",\n     \"expressions\": {},\n     \"mode\": \"managed\",\n     \"name\": \"orders\",\n     \"type\": \"aws_lb\"\n    },\n    {\n     \"address\": \"aws_instance.orders\",\n     \"expressions\": {},\n     \"mode\": \"managed\",\n     \"name\": \"orders\",\n     \"type\": \"aws_instance\"\n    },\n    {\n     \"address\": \"aws_db_instance.orders\",\n     \"expressions\": {},\n     \"mode\": \"managed\",\n     \"name\": \"orders\",\n     \"type\": \"aws_db_instance\"\n    }\n   ]\n  }\n },\n \"format_version\": \"1.2\",\n \"resource_changes\": [\n  {\n   \"address\": \"aws_security_group.bastion\",\n   \"change\": {\n    \"actions\": [\n     \"create\"\n    ],\n    \"after\": {\n     \"description\": \"bastion\",\n     \"egress\": [\n      {\n       \"cidr_blocks\": [\n        \"0.0.0.0/0\"\n       ],\n       \"description\": \"\",\n       \"from_port\": 0,\n       \"ipv6_cidr_blocks\": [],\n       \"prefix_list_ids\": [],\n       \"protocol\": \"-1\",\n       \"security_groups\": [],\n       \"self\": false,\n       \"to_port\": 0\n      }\n     ],\n     \"ingress\": [\n      {\n       \"cidr_blocks\": [\n        \"10.8.0.0/16\"\n       ],\n       \"description\": \"\",\n       \"from_port\": 22,\n       \"ipv6_cidr_blocks\": [],\n       \"prefix_list_ids\": [],\n       \"protocol\": \"tcp\",\n       \"security_groups\": [],\n       \"self\": false,\n       \"to_port\": 22\n      }\n     ],\n     \"name\": \"bastion\",\n     \"tags\": {\n      \"service\": \"bastion\"\n     }\n    },\n    \"after_unknown\": {\n     \"id\": true\n    },\n    \"before\": null\n   },\n   \"mode\": \"managed\",\n   \"name\": \"bastion\",\n   \"type\": \"aws_security_group\"\n  },\n  {\n   \"address\": \"aws_lb.orders\",\n   \"change\": {\n    \"actions\": [\n     \"create\"\n    ],\n    \"after\": {\n     \"internal\": true,\n     \"tags\": {\n      \"service\": \"orders\"\n     }\n    },\n    \"after_unknown\": {},\n    \"before\": null\n   },\n   \"mode\": \"managed\",\n   \"name\": \"orders\",\n   \"type\": \"aws_lb\"\n  },\n  {\n   \"address\": \"aws_instance.orders\",\n   \"change\": {\n    \"actions\": [\n     \"create\"\n    ],\n    \"after\": {\n     \"associate_public_ip_address\": false,\n     \"tags\": {\n      \"service\": \"orders\"\n     }\n    },\n    \"after_unknown\": {},\n    \"before\": null\n   },\n   \"mode\": \"managed\",\n   \"name\": \"orders\",\n   \"type\": \"aws_instance\"\n  },\n  {\n   \"address\": \"aws_db_instance.orders\",\n   \"change\": {\n    \"actions\": [\n     \"create\"\n    ],\n    \"after\": {\n     \"publicly_accessible\": false,\n     \"tags\": {\n      \"service\": \"orders\"\n     }\n    },\n    \"after_unknown\": {},\n    \"before\": null\n   },\n   \"mode\": \"managed\",\n   \"name\": \"orders\",\n   \"type\": \"aws_db_instance\"\n  }\n ],\n \"terraform_version\": \"1.9.8\",\n \"timestamp\": \"2026-11-11T05:00:00Z\"\n}\n"
+   }
+  },
+  {
+   "name": "exception-expired",
+   "class": "break",
+   "family": "time",
+   "note": "exception passed expires_at",
+   "base": "time",
+   "expect": {
+    "E-T": "EXPIRED"
+   },
+   "register": "apiVersion: caveat/v1alpha1\nmetadata: {name: bench-time}\nsources:\n  - {id: tf, type: terraform, path: evidence/tf.json, max_age: 7d}\nexceptions:\n  - id: E-T\n    title: time-bound\n    finding: {type: rule, id: ssh-open}\n    owner: o\n    expires_at: 2026-12-01\n    grace: 72h\n    justification: SSH only from the VPN, and the VPN needs MFA.\n    premises:\n      - id: P-SG\n        kind: tf.sg_no_public_ingress\n        source: tf\n        params: {security_group: aws_security_group.bastion, ports: [22], allowed_cidrs: [10.8.0.0/16]}\n      - id: P-ATT\n        kind: attest.human\n        params: {by: netsec@x.io, at: \"2026-11-20\", ttl: 90d, statement: VPN enforces MFA}\n"
+  },
+  {
+   "name": "attestation-lapsed",
+   "class": "break",
+   "family": "time",
+   "note": "human attestation older than its 90-day TTL",
+   "base": "time",
+   "expect": {
+    "E-T": "UNVERIFIED"
+   },
+   "register": "apiVersion: caveat/v1alpha1\nmetadata: {name: bench-time}\nsources:\n  - {id: tf, type: terraform, path: evidence/tf.json, max_age: 7d}\nexceptions:\n  - id: E-T\n    title: time-bound\n    finding: {type: rule, id: ssh-open}\n    owner: o\n    expires_at: 2027-01-31\n    grace: 72h\n    justification: SSH only from the VPN, and the VPN needs MFA.\n    premises:\n      - id: P-SG\n        kind: tf.sg_no_public_ingress\n        source: tf\n        params: {security_group: aws_security_group.bastion, ports: [22], allowed_cidrs: [10.8.0.0/16]}\n      - id: P-ATT\n        kind: attest.human\n        params: {by: netsec@x.io, at: \"2026-08-01\", ttl: 90d, statement: VPN enforces MFA}\n"
+  },
+  {
+   "name": "model-premise-unratified",
+   "class": "break",
+   "family": "time",
+   "note": "a model drafted the premise and nobody ratified it",
+   "base": "time",
+   "expect": {
+    "E-T": "UNVERIFIED"
+   },
+   "register": "apiVersion: caveat/v1alpha1\nmetadata: {name: bench-time}\nsources:\n  - {id: tf, type: terraform, path: evidence/tf.json, max_age: 7d}\nexceptions:\n  - id: E-T\n    title: time-bound\n    finding: {type: rule, id: ssh-open}\n    owner: o\n    expires_at: 2027-01-31\n    grace: 72h\n    justification: SSH only from the VPN, and the VPN needs MFA.\n    premises:\n      - id: P-SG\n        kind: tf.sg_no_public_ingress\n        source: tf\n        provenance: model\n        params: {security_group: aws_security_group.bastion, ports: [22], allowed_cidrs: [10.8.0.0/16]}\n      - id: P-ATT\n        kind: attest.human\n        params: {by: netsec@x.io, at: \"2026-11-20\", ttl: 90d, statement: VPN enforces MFA}\n"
+  },
+  {
+   "name": "evidence-missing",
+   "class": "break",
+   "family": "time",
+   "note": "the evidence file is not there",
+   "base": "time",
+   "expect": {
+    "E-T": "UNVERIFIED"
+   },
+   "register": "apiVersion: caveat/v1alpha1\nmetadata: {name: bench-time}\nsources:\n  - {id: tf, type: terraform, path: evidence/missing.json, max_age: 7d}\nexceptions:\n  - id: E-T\n    title: time-bound\n    finding: {type: rule, id: ssh-open}\n    owner: o\n    expires_at: 2027-01-31\n    grace: 72h\n    justification: SSH only from the VPN, and the VPN needs MFA.\n    premises:\n      - id: P-SG\n        kind: tf.sg_no_public_ingress\n        source: tf\n        params: {security_group: aws_security_group.bastion, ports: [22], allowed_cidrs: [10.8.0.0/16]}\n      - id: P-ATT\n        kind: attest.human\n        params: {by: netsec@x.io, at: \"2026-11-20\", ttl: 90d, statement: VPN enforces MFA}\n"
+  },
+  {
+   "name": "unverified-past-grace",
+   "class": "break",
+   "family": "time",
+   "note": "evidence went missing 5 days after the exception last held (grace 72h)",
+   "base": "time",
+   "expect": {
+    "E-T": "UNVERIFIED"
+   },
+   "register": "apiVersion: caveat/v1alpha1\nmetadata: {name: bench-time}\nsources:\n  - {id: tf, type: terraform, path: evidence/missing.json, max_age: 7d}\nexceptions:\n  - id: E-T\n    title: time-bound\n    finding: {type: rule, id: ssh-open}\n    owner: o\n    expires_at: 2027-01-31\n    grace: 72h\n    justification: SSH only from the VPN, and the VPN needs MFA.\n    premises:\n      - id: P-SG\n        kind: tf.sg_no_public_ingress\n        source: tf\n        params: {security_group: aws_security_group.bastion, ports: [22], allowed_cidrs: [10.8.0.0/16]}\n      - id: P-ATT\n        kind: attest.human\n        params: {by: netsec@x.io, at: \"2026-11-20\", ttl: 90d, statement: VPN enforces MFA}\n",
+   "state": "{\n \"exceptions\": {\n  \"E-T\": {\n   \"last_held\": \"2026-12-06T06:00:00Z\"\n  }\n },\n \"version\": 1\n}\n"
+  },
+  {
+   "name": "sg-more-vpn",
+   "class": "benign",
+   "family": "net",
+   "note": "another rule from inside the VPN range",
+   "base": "net",
+   "expect": {
+    "E-SSH": "HOLDS",
+    "E-PRIV": "HOLDS"
+   },
+   "files": {
+    "evidence/tf.json": "{\n \"configuration\": {\n  \"root_module\": {\n   \"resources\": [\n    {\n     \"address\": \"aws_security_group.bastion\",\n     \"expressions\": {},\n     \"mode\": \"managed\",\n     \"name\": \"bastion\",\n     \"type\": \"aws_security_group\"\n    },\n    {\n     \"address\": \"aws_lb.orders\",\n     \"expressions\": {},\n     \"mode\": \"managed\",\n     \"name\": \"orders\",\n     \"type\": \"aws_lb\"\n    },\n    {\n     \"address\": \"aws_instance.orders\",\n     \"expressions\": {},\n     \"mode\": \"managed\",\n     \"name\": \"orders\",\n     \"type\": \"aws_instance\"\n    },\n    {\n     \"address\": \"aws_db_instance.orders\",\n     \"expressions\": {},\n     \"mode\": \"managed\",\n     \"name\": \"orders\",\n     \"type\": \"aws_db_instance\"\n    },\n    {\n     \"address\": \"aws_security_group_rule.vpn2\",\n     \"expressions\": {\n      \"security_group_id\": {\n       \"references\": [\n        \"aws_security_group.bastion.id\",\n        \"aws_security_group.bastion\"\n       ]\n      }\n     },\n     \"mode\": \"managed\",\n     \"name\": \"vpn2\",\n     \"type\": \"aws_security_group_rule\"\n    }\n   ]\n  }\n },\n \"format_version\": \"1.2\",\n \"resource_changes\": [\n  {\n   \"address\": \"aws_security_group.bastion\",\n   \"change\": {\n    \"actions\": [\n     \"create\"\n    ],\n    \"after\": {\n     \"description\": \"bastion\",\n     \"egress\": [\n      {\n       \"cidr_blocks\": [\n        \"0.0.0.0/0\"\n       ],\n       \"description\": \"\",\n       \"from_port\": 0,\n       \"ipv6_cidr_blocks\": [],\n       \"prefix_list_ids\": [],\n       \"protocol\": \"-1\",\n       \"security_groups\": [],\n       \"self\": false,\n       \"to_port\": 0\n      }\n     ],\n     \"ingress\": [\n      {\n       \"cidr_blocks\": [\n        \"10.8.0.0/16\"\n       ],\n       \"description\": \"\",\n       \"from_port\": 22,\n       \"ipv6_cidr_blocks\": [],\n       \"prefix_list_ids\": [],\n       \"protocol\": \"tcp\",\n       \"security_groups\": [],\n       \"self\": false,\n       \"to_port\": 22\n      }\n     ],\n     \"name\": \"bastion\",\n     \"tags\": {\n      \"service\": \"bastion\"\n     }\n    },\n    \"after_unknown\": {\n     \"id\": true\n    },\n    \"before\": null\n   },\n   \"mode\": \"managed\",\n   \"name\": \"bastion\",\n   \"type\": \"aws_security_group\"\n  },\n  {\n   \"address\": \"aws_lb.orders\",\n   \"change\": {\n    \"actions\": [\n     \"create\"\n    ],\n    \"after\": {\n     \"internal\": true,\n     \"tags\": {\n      \"service\": \"orders\"\n     }\n    },\n    \"after_unknown\": {},\n    \"before\": null\n   },\n   \"mode\": \"managed\",\n   \"name\": \"orders\",\n   \"type\": \"aws_lb\"\n  },\n  {\n   \"address\": \"aws_instance.orders\",\n   \"change\": {\n    \"actions\": [\n     \"create\"\n    ],\n    \"after\": {\n     \"associate_public_ip_address\": false,\n     \"tags\": {\n      \"service\": \"orders\"\n     }\n    },\n    \"after_unknown\": {},\n    \"before\": null\n   },\n   \"mode\": \"managed\",\n   \"name\": \"orders\",\n   \"type\": \"aws_instance\"\n  },\n  {\n   \"address\": \"aws_db_instance.orders\",\n   \"change\": {\n    \"actions\": [\n     \"create\"\n    ],\n    \"after\": {\n     \"publicly_accessible\": false,\n     \"tags\": {\n      \"service\": \"orders\"\n     }\n    },\n    \"after_unknown\": {},\n    \"before\": null\n   },\n   \"mode\": \"managed\",\n   \"name\": \"orders\",\n   \"type\": \"aws_db_instance\"\n  },\n  {\n   \"address\": \"aws_security_group_rule.vpn2\",\n   \"change\": {\n    \"actions\": [\n     \"create\"\n    ],\n    \"after\": {\n     \"cidr_blocks\": [\n      \"10.8.5.0/24\"\n     ],\n     \"from_port\": 22,\n     \"ipv6_cidr_blocks\": null,\n     \"prefix_list_ids\": null,\n     \"protocol\": \"tcp\",\n     \"to_port\": 22,\n     \"type\": \"ingress\"\n    },\n    \"after_unknown\": {\n     \"id\": true,\n     \"security_group_id\": true\n    },\n    \"before\": null\n   },\n   \"mode\": \"managed\",\n   \"name\": \"vpn2\",\n   \"type\": \"aws_security_group_rule\"\n  }\n ],\n \"terraform_version\": \"1.9.8\",\n \"timestamp\": \"2026-12-11T05:00:00Z\"\n}\n"
+   }
+  },
+  {
+   "name": "sg-public-https-only",
+   "class": "benign",
+   "family": "net",
+   "note": "0.0.0.0/0 on 443, premise is about 22",
+   "base": "net",
+   "expect": {
+    "E-SSH": "HOLDS",
+    "E-PRIV": "HOLDS"
+   },
+   "files": {
+    "evidence/tf.json": "{\n \"configuration\": {\n  \"root_module\": {\n   \"resources\": [\n    {\n     \"address\": \"aws_security_group.bastion\",\n     \"expressions\": {},\n     \"mode\": \"managed\",\n     \"name\": \"bastion\",\n     \"type\": \"aws_security_group\"\n    },\n    {\n     \"address\": \"aws_lb.orders\",\n     \"expressions\": {},\n     \"mode\": \"managed\",\n     \"name\": \"orders\",\n     \"type\": \"aws_lb\"\n    },\n    {\n     \"address\": \"aws_instance.orders\",\n     \"expressions\": {},\n     \"mode\": \"managed\",\n     \"name\": \"orders\",\n     \"type\": \"aws_instance\"\n    },\n    {\n     \"address\": \"aws_db_instance.orders\",\n     \"expressions\": {},\n     \"mode\": \"managed\",\n     \"name\": \"orders\",\n     \"type\": \"aws_db_instance\"\n    },\n    {\n     \"address\": \"aws_security_group_rule.https\",\n     \"expressions\": {\n      \"security_group_id\": {\n       \"references\": [\n        \"aws_security_group.bastion.id\",\n        \"aws_security_group.bastion\"\n       ]\n      }\n     },\n     \"mode\": \"managed\",\n     \"name\": \"https\",\n     \"type\": \"aws_security_group_rule\"\n    }\n   ]\n  }\n },\n \"format_version\": \"1.2\",\n \"resource_changes\": [\n  {\n   \"address\": \"aws_security_group.bastion\",\n   \"change\": {\n    \"actions\": [\n     \"create\"\n    ],\n    \"after\": {\n     \"description\": \"bastion\",\n     \"egress\": [\n      {\n       \"cidr_blocks\": [\n        \"0.0.0.0/0\"\n       ],\n       \"description\": \"\",\n       \"from_port\": 0,\n       \"ipv6_cidr_blocks\": [],\n       \"prefix_list_ids\": [],\n       \"protocol\": \"-1\",\n       \"security_groups\": [],\n       \"self\": false,\n       \"to_port\": 0\n      }\n     ],\n     \"ingress\": [\n      {\n       \"cidr_blocks\": [\n        \"10.8.0.0/16\"\n       ],\n       \"description\": \"\",\n       \"from_port\": 22,\n       \"ipv6_cidr_blocks\": [],\n       \"prefix_list_ids\": [],\n       \"protocol\": \"tcp\",\n       \"security_groups\": [],\n       \"self\": false,\n       \"to_port\": 22\n      }\n     ],\n     \"name\": \"bastion\",\n     \"tags\": {\n      \"service\": \"bastion\"\n     }\n    },\n    \"after_unknown\": {\n     \"id\": true\n    },\n    \"before\": null\n   },\n   \"mode\": \"managed\",\n   \"name\": \"bastion\",\n   \"type\": \"aws_security_group\"\n  },\n  {\n   \"address\": \"aws_lb.orders\",\n   \"change\": {\n    \"actions\": [\n     \"create\"\n    ],\n    \"after\": {\n     \"internal\": true,\n     \"tags\": {\n      \"service\": \"orders\"\n     }\n    },\n    \"after_unknown\": {},\n    \"before\": null\n   },\n   \"mode\": \"managed\",\n   \"name\": \"orders\",\n   \"type\": \"aws_lb\"\n  },\n  {\n   \"address\": \"aws_instance.orders\",\n   \"change\": {\n    \"actions\": [\n     \"create\"\n    ],\n    \"after\": {\n     \"associate_public_ip_address\": false,\n     \"tags\": {\n      \"service\": \"orders\"\n     }\n    },\n    \"after_unknown\": {},\n    \"before\": null\n   },\n   \"mode\": \"managed\",\n   \"name\": \"orders\",\n   \"type\": \"aws_instance\"\n  },\n  {\n   \"address\": \"aws_db_instance.orders\",\n   \"change\": {\n    \"actions\": [\n     \"create\"\n    ],\n    \"after\": {\n     \"publicly_accessible\": false,\n     \"tags\": {\n      \"service\": \"orders\"\n     }\n    },\n    \"after_unknown\": {},\n    \"before\": null\n   },\n   \"mode\": \"managed\",\n   \"name\": \"orders\",\n   \"type\": \"aws_db_instance\"\n  },\n  {\n   \"address\": \"aws_security_group_rule.https\",\n   \"change\": {\n    \"actions\": [\n     \"create\"\n    ],\n    \"after\": {\n     \"cidr_blocks\": [\n      \"0.0.0.0/0\"\n     ],\n     \"from_port\": 443,\n     \"ipv6_cidr_blocks\": null,\n     \"prefix_list_ids\": null,\n     \"protocol\": \"tcp\",\n     \"to_port\": 443,\n     \"type\": \"ingress\"\n    },\n    \"after_unknown\": {\n     \"id\": true,\n     \"security_group_id\": true\n    },\n    \"before\": null\n   },\n   \"mode\": \"managed\",\n   \"name\": \"https\",\n   \"type\": \"aws_security_group_rule\"\n  }\n ],\n \"terraform_version\": \"1.9.8\",\n \"timestamp\": \"2026-12-11T05:00:00Z\"\n}\n"
+   }
+  },
+  {
+   "name": "sg-egress-world",
+   "class": "benign",
+   "family": "net",
+   "note": "egress to the world on all ports",
+   "base": "net",
+   "expect": {
+    "E-SSH": "HOLDS",
+    "E-PRIV": "HOLDS"
+   },
+   "files": {
+    "evidence/tf.json": "{\n \"configuration\": {\n  \"root_module\": {\n   \"resources\": [\n    {\n     \"address\": \"aws_security_group.bastion\",\n     \"expressions\": {},\n     \"mode\": \"managed\",\n     \"name\": \"bastion\",\n     \"type\": \"aws_security_group\"\n    },\n    {\n     \"address\": \"aws_lb.orders\",\n     \"expressions\": {},\n     \"mode\": \"managed\",\n     \"name\": \"orders\",\n     \"type\": \"aws_lb\"\n    },\n    {\n     \"address\": \"aws_instance.orders\",\n     \"expressions\": {},\n     \"mode\": \"managed\",\n     \"name\": \"orders\",\n     \"type\": \"aws_instance\"\n    },\n    {\n     \"address\": \"aws_db_instance.orders\",\n     \"expressions\": {},\n     \"mode\": \"managed\",\n     \"name\": \"orders\",\n     \"type\": \"aws_db_instance\"\n    },\n    {\n     \"address\": \"aws_security_group_rule.egress\",\n     \"expressions\": {\n      \"security_group_id\": {\n       \"references\": [\n        \"aws_security_group.bastion.id\",\n        \"aws_security_group.bastion\"\n       ]\n      }\n     },\n     \"mode\": \"managed\",\n     \"name\": \"egress\",\n     \"type\": \"aws_security_group_rule\"\n    }\n   ]\n  }\n },\n \"format_version\": \"1.2\",\n \"resource_changes\": [\n  {\n   \"address\": \"aws_security_group.bastion\",\n   \"change\": {\n    \"actions\": [\n     \"create\"\n    ],\n    \"after\": {\n     \"description\": \"bastion\",\n     \"egress\": [\n      {\n       \"cidr_blocks\": [\n        \"0.0.0.0/0\"\n       ],\n       \"description\": \"\",\n       \"from_port\": 0,\n       \"ipv6_cidr_blocks\": [],\n       \"prefix_list_ids\": [],\n       \"protocol\": \"-1\",\n       \"security_groups\": [],\n       \"self\": false,\n       \"to_port\": 0\n      }\n     ],\n     \"ingress\": [\n      {\n       \"cidr_blocks\": [\n        \"10.8.0.0/16\"\n       ],\n       \"description\": \"\",\n       \"from_port\": 22,\n       \"ipv6_cidr_blocks\": [],\n       \"prefix_list_ids\": [],\n       \"protocol\": \"tcp\",\n       \"security_groups\": [],\n       \"self\": false,\n       \"to_port\": 22\n      }\n     ],\n     \"name\": \"bastion\",\n     \"tags\": {\n      \"service\": \"bastion\"\n     }\n    },\n    \"after_unknown\": {\n     \"id\": true\n    },\n    \"before\": null\n   },\n   \"mode\": \"managed\",\n   \"name\": \"bastion\",\n   \"type\": \"aws_security_group\"\n  },\n  {\n   \"address\": \"aws_lb.orders\",\n   \"change\": {\n    \"actions\": [\n     \"create\"\n    ],\n    \"after\": {\n     \"internal\": true,\n     \"tags\": {\n      \"service\": \"orders\"\n     }\n    },\n    \"after_unknown\": {},\n    \"before\": null\n   },\n   \"mode\": \"managed\",\n   \"name\": \"orders\",\n   \"type\": \"aws_lb\"\n  },\n  {\n   \"address\": \"aws_instance.orders\",\n   \"change\": {\n    \"actions\": [\n     \"create\"\n    ],\n    \"after\": {\n     \"associate_public_ip_address\": false,\n     \"tags\": {\n      \"service\": \"orders\"\n     }\n    },\n    \"after_unknown\": {},\n    \"before\": null\n   },\n   \"mode\": \"managed\",\n   \"name\": \"orders\",\n   \"type\": \"aws_instance\"\n  },\n  {\n   \"address\": \"aws_db_instance.orders\",\n   \"change\": {\n    \"actions\": [\n     \"create\"\n    ],\n    \"after\": {\n     \"publicly_accessible\": false,\n     \"tags\": {\n      \"service\": \"orders\"\n     }\n    },\n    \"after_unknown\": {},\n    \"before\": null\n   },\n   \"mode\": \"managed\",\n   \"name\": \"orders\",\n   \"type\": \"aws_db_instance\"\n  },\n  {\n   \"address\": \"aws_security_group_rule.egress\",\n   \"change\": {\n    \"actions\": [\n     \"create\"\n    ],\n    \"after\": {\n     \"cidr_blocks\": [\n      \"0.0.0.0/0\"\n     ],\n     \"from_port\": 0,\n     \"ipv6_cidr_blocks\": null,\n     \"prefix_list_ids\": null,\n     \"protocol\": \"-1\",\n     \"to_port\": 0,\n     \"type\": \"egress\"\n    },\n    \"after_unknown\": {\n     \"id\": true,\n     \"security_group_id\": true\n    },\n    \"before\": null\n   },\n   \"mode\": \"managed\",\n   \"name\": \"egress\",\n   \"type\": \"aws_security_group_rule\"\n  }\n ],\n \"terraform_version\": \"1.9.8\",\n \"timestamp\": \"2026-12-11T05:00:00Z\"\n}\n"
+   }
+  },
+  {
+   "name": "other-sg-public-ssh",
+   "class": "benign",
+   "family": "net",
+   "note": "public SSH on a different security group",
+   "base": "net",
+   "expect": {
+    "E-SSH": "HOLDS",
+    "E-PRIV": "HOLDS"
+   },
+   "files": {
+    "evidence/tf.json": "{\n \"configuration\": {\n  \"root_module\": {\n   \"resources\": [\n    {\n     \"address\": \"aws_security_group.bastion\",\n     \"expressions\": {},\n     \"mode\": \"managed\",\n     \"name\": \"bastion\",\n     \"type\": \"aws_security_group\"\n    },\n    {\n     \"address\": \"aws_lb.orders\",\n     \"expressions\": {},\n     \"mode\": \"managed\",\n     \"name\": \"orders\",\n     \"type\": \"aws_lb\"\n    },\n    {\n     \"address\": \"aws_instance.orders\",\n     \"expressions\": {},\n     \"mode\": \"managed\",\n     \"name\": \"orders\",\n     \"type\": \"aws_instance\"\n    },\n    {\n     \"address\": \"aws_db_instance.orders\",\n     \"expressions\": {},\n     \"mode\": \"managed\",\n     \"name\": \"orders\",\n     \"type\": \"aws_db_instance\"\n    },\n    {\n     \"address\": \"aws_security_group.lab\",\n     \"expressions\": {},\n     \"mode\": \"managed\",\n     \"name\": \"lab\",\n     \"type\": \"aws_security_group\"\n    }\n   ]\n  }\n },\n \"format_version\": \"1.2\",\n \"resource_changes\": [\n  {\n   \"address\": \"aws_security_group.bastion\",\n   \"change\": {\n    \"actions\": [\n     \"create\"\n    ],\n    \"after\": {\n     \"description\": \"bastion\",\n     \"egress\": [\n      {\n       \"cidr_blocks\": [\n        \"0.0.0.0/0\"\n       ],\n       \"description\": \"\",\n       \"from_port\": 0,\n       \"ipv6_cidr_blocks\": [],\n       \"prefix_list_ids\": [],\n       \"protocol\": \"-1\",\n       \"security_groups\": [],\n       \"self\": false,\n       \"to_port\": 0\n      }\n     ],\n     \"ingress\": [\n      {\n       \"cidr_blocks\": [\n        \"10.8.0.0/16\"\n       ],\n       \"description\": \"\",\n       \"from_port\": 22,\n       \"ipv6_cidr_blocks\": [],\n       \"prefix_list_ids\": [],\n       \"protocol\": \"tcp\",\n       \"security_groups\": [],\n       \"self\": false,\n       \"to_port\": 22\n      }\n     ],\n     \"name\": \"bastion\",\n     \"tags\": {\n      \"service\": \"bastion\"\n     }\n    },\n    \"after_unknown\": {\n     \"id\": true\n    },\n    \"before\": null\n   },\n   \"mode\": \"managed\",\n   \"name\": \"bastion\",\n   \"type\": \"aws_security_group\"\n  },\n  {\n   \"address\": \"aws_lb.orders\",\n   \"change\": {\n    \"actions\": [\n     \"create\"\n    ],\n    \"after\": {\n     \"internal\": true,\n     \"tags\": {\n      \"service\": \"orders\"\n     }\n    },\n    \"after_unknown\": {},\n    \"before\": null\n   },\n   \"mode\": \"managed\",\n   \"name\": \"orders\",\n   \"type\": \"aws_lb\"\n  },\n  {\n   \"address\": \"aws_instance.orders\",\n   \"change\": {\n    \"actions\": [\n     \"create\"\n    ],\n    \"after\": {\n     \"associate_public_ip_address\": false,\n     \"tags\": {\n      \"service\": \"orders\"\n     }\n    },\n    \"after_unknown\": {},\n    \"before\": null\n   },\n   \"mode\": \"managed\",\n   \"name\": \"orders\",\n   \"type\": \"aws_instance\"\n  },\n  {\n   \"address\": \"aws_db_instance.orders\",\n   \"change\": {\n    \"actions\": [\n     \"create\"\n    ],\n    \"after\": {\n     \"publicly_accessible\": false,\n     \"tags\": {\n      \"service\": \"orders\"\n     }\n    },\n    \"after_unknown\": {},\n    \"before\": null\n   },\n   \"mode\": \"managed\",\n   \"name\": \"orders\",\n   \"type\": \"aws_db_instance\"\n  },\n  {\n   \"address\": \"aws_security_group.lab\",\n   \"change\": {\n    \"actions\": [\n     \"create\"\n    ],\n    \"after\": {\n     \"description\": \"lab\",\n     \"egress\": [],\n     \"ingress\": [\n      {\n       \"cidr_blocks\": [\n        \"0.0.0.0/0\"\n       ],\n       \"description\": \"\",\n       \"from_port\": 22,\n       \"ipv6_cidr_blocks\": [],\n       \"prefix_list_ids\": [],\n       \"protocol\": \"tcp\",\n       \"security_groups\": [],\n       \"self\": false,\n       \"to_port\": 22\n      }\n     ],\n     \"name\": \"lab\",\n     \"tags\": {}\n    },\n    \"after_unknown\": {\n     \"id\": true\n    },\n    \"before\": null\n   },\n   \"mode\": \"managed\",\n   \"name\": \"lab\",\n   \"type\": \"aws_security_group\"\n  }\n ],\n \"terraform_version\": \"1.9.8\",\n \"timestamp\": \"2026-12-11T05:00:00Z\"\n}\n"
+   }
+  },
+  {
+   "name": "sg-description-change",
+   "class": "benign",
+   "family": "net",
+   "note": "description and tags edited",
+   "base": "net",
+   "expect": {
+    "E-SSH": "HOLDS",
+    "E-PRIV": "HOLDS"
+   },
+   "files": {
+    "evidence/tf.json": "{\n \"configuration\": {\n  \"root_module\": {\n   \"resources\": [\n    {\n     \"address\": \"aws_security_group.bastion\",\n     \"expressions\": {},\n     \"mode\": \"managed\",\n     \"name\": \"bastion\",\n     \"type\": \"aws_security_group\"\n    },\n    {\n     \"address\": \"aws_lb.orders\",\n     \"expressions\": {},\n     \"mode\": \"managed\",\n     \"name\": \"orders\",\n     \"type\": \"aws_lb\"\n    },\n    {\n     \"address\": \"aws_instance.orders\",\n     \"expressions\": {},\n     \"mode\": \"managed\",\n     \"name\": \"orders\",\n     \"type\": \"aws_instance\"\n    },\n    {\n     \"address\": \"aws_db_instance.orders\",\n     \"expressions\": {},\n     \"mode\": \"managed\",\n     \"name\": \"orders\",\n     \"type\": \"aws_db_instance\"\n    }\n   ]\n  }\n },\n \"format_version\": \"1.2\",\n \"resource_changes\": [\n  {\n   \"address\": \"aws_security_group.bastion\",\n   \"change\": {\n    \"actions\": [\n     \"create\"\n    ],\n    \"after\": {\n     \"description\": \"bastion\",\n     \"egress\": [],\n     \"ingress\": [\n      {\n       \"cidr_blocks\": [\n        \"10.8.0.0/16\"\n       ],\n       \"description\": \"\",\n       \"from_port\": 22,\n       \"ipv6_cidr_blocks\": [],\n       \"prefix_list_ids\": [],\n       \"protocol\": \"tcp\",\n       \"security_groups\": [],\n       \"self\": false,\n       \"to_port\": 22\n      }\n     ],\n     \"name\": \"bastion\",\n     \"tags\": {\n      \"service\": \"bastion\",\n      \"team\": \"platform\"\n     }\n    },\n    \"after_unknown\": {\n     \"id\": true\n    },\n    \"before\": null\n   },\n   \"mode\": \"managed\",\n   \"name\": \"bastion\",\n   \"type\": \"aws_security_group\"\n  },\n  {\n   \"address\": \"aws_lb.orders\",\n   \"change\": {\n    \"actions\": [\n     \"create\"\n    ],\n    \"after\": {\n     \"internal\": true,\n     \"tags\": {\n      \"service\": \"orders\"\n     }\n    },\n    \"after_unknown\": {},\n    \"before\": null\n   },\n   \"mode\": \"managed\",\n   \"name\": \"orders\",\n   \"type\": \"aws_lb\"\n  },\n  {\n   \"address\": \"aws_instance.orders\",\n   \"change\": {\n    \"actions\": [\n     \"create\"\n    ],\n    \"after\": {\n     \"associate_public_ip_address\": false,\n     \"tags\": {\n      \"service\": \"orders\"\n     }\n    },\n    \"after_unknown\": {},\n    \"before\": null\n   },\n   \"mode\": \"managed\",\n   \"name\": \"orders\",\n   \"type\": \"aws_instance\"\n  },\n  {\n   \"address\": \"aws_db_instance.orders\",\n   \"change\": {\n    \"actions\": [\n     \"create\"\n    ],\n    \"after\": {\n     \"publicly_accessible\": false,\n     \"tags\": {\n      \"service\": \"orders\"\n     }\n    },\n    \"after_unknown\": {},\n    \"before\": null\n   },\n   \"mode\": \"managed\",\n   \"name\": \"orders\",\n   \"type\": \"aws_db_instance\"\n  }\n ],\n \"terraform_version\": \"1.9.8\",\n \"timestamp\": \"2026-12-11T05:00:00Z\"\n}\n"
+   }
+  },
+  {
+   "name": "sg-icmp-world",
+   "class": "benign",
+   "family": "net",
+   "note": "ICMP from anywhere (ports do not apply)",
+   "base": "net",
+   "expect": {
+    "E-SSH": "HOLDS",
+    "E-PRIV": "HOLDS"
+   },
+   "files": {
+    "evidence/tf.json": "{\n \"configuration\": {\n  \"root_module\": {\n   \"resources\": [\n    {\n     \"address\": \"aws_security_group.bastion\",\n     \"expressions\": {},\n     \"mode\": \"managed\",\n     \"name\": \"bastion\",\n     \"type\": \"aws_security_group\"\n    },\n    {\n     \"address\": \"aws_lb.orders\",\n     \"expressions\": {},\n     \"mode\": \"managed\",\n     \"name\": \"orders\",\n     \"type\": \"aws_lb\"\n    },\n    {\n     \"address\": \"aws_instance.orders\",\n     \"expressions\": {},\n     \"mode\": \"managed\",\n     \"name\": \"orders\",\n     \"type\": \"aws_instance\"\n    },\n    {\n     \"address\": \"aws_db_instance.orders\",\n     \"expressions\": {},\n     \"mode\": \"managed\",\n     \"name\": \"orders\",\n     \"type\": \"aws_db_instance\"\n    },\n    {\n     \"address\": \"aws_security_group_rule.icmp\",\n     \"expressions\": {\n      \"security_group_id\": {\n       \"references\": [\n        \"aws_security_group.bastion.id\",\n        \"aws_security_group.bastion\"\n       ]\n      }\n     },\n     \"mode\": \"managed\",\n     \"name\": \"icmp\",\n     \"type\": \"aws_security_group_rule\"\n    }\n   ]\n  }\n },\n \"format_version\": \"1.2\",\n \"resource_changes\": [\n  {\n   \"address\": \"aws_security_group.bastion\",\n   \"change\": {\n    \"actions\": [\n     \"create\"\n    ],\n    \"after\": {\n     \"description\": \"bastion\",\n     \"egress\": [\n      {\n       \"cidr_blocks\": [\n        \"0.0.0.0/0\"\n       ],\n       \"description\": \"\",\n       \"from_port\": 0,\n       \"ipv6_cidr_blocks\": [],\n       \"prefix_list_ids\": [],\n       \"protocol\": \"-1\",\n       \"security_groups\": [],\n       \"self\": false,\n       \"to_port\": 0\n      }\n     ],\n     \"ingress\": [\n      {\n       \"cidr_blocks\": [\n        \"10.8.0.0/16\"\n       ],\n       \"description\": \"\",\n       \"from_port\": 22,\n       \"ipv6_cidr_blocks\": [],\n       \"prefix_list_ids\": [],\n       \"protocol\": \"tcp\",\n       \"security_groups\": [],\n       \"self\": false,\n       \"to_port\": 22\n      }\n     ],\n     \"name\": \"bastion\",\n     \"tags\": {\n      \"service\": \"bastion\"\n     }\n    },\n    \"after_unknown\": {\n     \"id\": true\n    },\n    \"before\": null\n   },\n   \"mode\": \"managed\",\n   \"name\": \"bastion\",\n   \"type\": \"aws_security_group\"\n  },\n  {\n   \"address\": \"aws_lb.orders\",\n   \"change\": {\n    \"actions\": [\n     \"create\"\n    ],\n    \"after\": {\n     \"internal\": true,\n     \"tags\": {\n      \"service\": \"orders\"\n     }\n    },\n    \"after_unknown\": {},\n    \"before\": null\n   },\n   \"mode\": \"managed\",\n   \"name\": \"orders\",\n   \"type\": \"aws_lb\"\n  },\n  {\n   \"address\": \"aws_instance.orders\",\n   \"change\": {\n    \"actions\": [\n     \"create\"\n    ],\n    \"after\": {\n     \"associate_public_ip_address\": false,\n     \"tags\": {\n      \"service\": \"orders\"\n     }\n    },\n    \"after_unknown\": {},\n    \"before\": null\n   },\n   \"mode\": \"managed\",\n   \"name\": \"orders\",\n   \"type\": \"aws_instance\"\n  },\n  {\n   \"address\": \"aws_db_instance.orders\",\n   \"change\": {\n    \"actions\": [\n     \"create\"\n    ],\n    \"after\": {\n     \"publicly_accessible\": false,\n     \"tags\": {\n      \"service\": \"orders\"\n     }\n    },\n    \"after_unknown\": {},\n    \"before\": null\n   },\n   \"mode\": \"managed\",\n   \"name\": \"orders\",\n   \"type\": \"aws_db_instance\"\n  },\n  {\n   \"address\": \"aws_security_group_rule.icmp\",\n   \"change\": {\n    \"actions\": [\n     \"create\"\n    ],\n    \"after\": {\n     \"cidr_blocks\": [\n      \"0.0.0.0/0\"\n     ],\n     \"from_port\": -1,\n     \"ipv6_cidr_blocks\": null,\n     \"prefix_list_ids\": null,\n     \"protocol\": \"icmp\",\n     \"to_port\": -1,\n     \"type\": \"ingress\"\n    },\n    \"after_unknown\": {\n     \"id\": true,\n     \"security_group_id\": true\n    },\n    \"before\": null\n   },\n   \"mode\": \"managed\",\n   \"name\": \"icmp\",\n   \"type\": \"aws_security_group_rule\"\n  }\n ],\n \"terraform_version\": \"1.9.8\",\n \"timestamp\": \"2026-12-11T05:00:00Z\"\n}\n"
+   }
+  },
+  {
+   "name": "new-internal-lb",
+   "class": "benign",
+   "family": "net",
+   "note": "a second internal LB tagged orders",
+   "base": "net",
+   "expect": {
+    "E-SSH": "HOLDS",
+    "E-PRIV": "HOLDS"
+   },
+   "files": {
+    "evidence/tf.json": "{\n \"configuration\": {\n  \"root_module\": {\n   \"resources\": [\n    {\n     \"address\": \"aws_security_group.bastion\",\n     \"expressions\": {},\n     \"mode\": \"managed\",\n     \"name\": \"bastion\",\n     \"type\": \"aws_security_group\"\n    },\n    {\n     \"address\": \"aws_lb.orders\",\n     \"expressions\": {},\n     \"mode\": \"managed\",\n     \"name\": \"orders\",\n     \"type\": \"aws_lb\"\n    },\n    {\n     \"address\": \"aws_instance.orders\",\n     \"expressions\": {},\n     \"mode\": \"managed\",\n     \"name\": \"orders\",\n     \"type\": \"aws_instance\"\n    },\n    {\n     \"address\": \"aws_db_instance.orders\",\n     \"expressions\": {},\n     \"mode\": \"managed\",\n     \"name\": \"orders\",\n     \"type\": \"aws_db_instance\"\n    },\n    {\n     \"address\": \"aws_lb.orders2\",\n     \"expressions\": {},\n     \"mode\": \"managed\",\n     \"name\": \"orders2\",\n     \"type\": \"aws_lb\"\n    }\n   ]\n  }\n },\n \"format_version\": \"1.2\",\n \"resource_changes\": [\n  {\n   \"address\": \"aws_security_group.bastion\",\n   \"change\": {\n    \"actions\": [\n     \"create\"\n    ],\n    \"after\": {\n     \"description\": \"bastion\",\n     \"egress\": [\n      {\n       \"cidr_blocks\": [\n        \"0.0.0.0/0\"\n       ],\n       \"description\": \"\",\n       \"from_port\": 0,\n       \"ipv6_cidr_blocks\": [],\n       \"prefix_list_ids\": [],\n       \"protocol\": \"-1\",\n       \"security_groups\": [],\n       \"self\": false,\n       \"to_port\": 0\n      }\n     ],\n     \"ingress\": [\n      {\n       \"cidr_blocks\": [\n        \"10.8.0.0/16\"\n       ],\n       \"description\": \"\",\n       \"from_port\": 22,\n       \"ipv6_cidr_blocks\": [],\n       \"prefix_list_ids\": [],\n       \"protocol\": \"tcp\",\n       \"security_groups\": [],\n       \"self\": false,\n       \"to_port\": 22\n      }\n     ],\n     \"name\": \"bastion\",\n     \"tags\": {\n      \"service\": \"bastion\"\n     }\n    },\n    \"after_unknown\": {\n     \"id\": true\n    },\n    \"before\": null\n   },\n   \"mode\": \"managed\",\n   \"name\": \"bastion\",\n   \"type\": \"aws_security_group\"\n  },\n  {\n   \"address\": \"aws_lb.orders\",\n   \"change\": {\n    \"actions\": [\n     \"create\"\n    ],\n    \"after\": {\n     \"internal\": true,\n     \"tags\": {\n      \"service\": \"orders\"\n     }\n    },\n    \"after_unknown\": {},\n    \"before\": null\n   },\n   \"mode\": \"managed\",\n   \"name\": \"orders\",\n   \"type\": \"aws_lb\"\n  },\n  {\n   \"address\": \"aws_instance.orders\",\n   \"change\": {\n    \"actions\": [\n     \"create\"\n    ],\n    \"after\": {\n     \"associate_public_ip_address\": false,\n     \"tags\": {\n      \"service\": \"orders\"\n     }\n    },\n    \"after_unknown\": {},\n    \"before\": null\n   },\n   \"mode\": \"managed\",\n   \"name\": \"orders\",\n   \"type\": \"aws_instance\"\n  },\n  {\n   \"address\": \"aws_db_instance.orders\",\n   \"change\": {\n    \"actions\": [\n     \"create\"\n    ],\n    \"after\": {\n     \"publicly_accessible\": false,\n     \"tags\": {\n      \"service\": \"orders\"\n     }\n    },\n    \"after_unknown\": {},\n    \"before\": null\n   },\n   \"mode\": \"managed\",\n   \"name\": \"orders\",\n   \"type\": \"aws_db_instance\"\n  },\n  {\n   \"address\": \"aws_lb.orders2\",\n   \"change\": {\n    \"actions\": [\n     \"create\"\n    ],\n    \"after\": {\n     \"internal\": true,\n     \"tags\": {\n      \"service\": \"orders\"\n     }\n    },\n    \"after_unknown\": {},\n    \"before\": null\n   },\n   \"mode\": \"managed\",\n   \"name\": \"orders2\",\n   \"type\": \"aws_lb\"\n  }\n ],\n \"terraform_version\": \"1.9.8\",\n \"timestamp\": \"2026-12-11T05:00:00Z\"\n}\n"
+   }
+  },
+  {
+   "name": "public-lb-other-service",
+   "class": "benign",
+   "family": "net",
+   "note": "internet-facing LB for a different service",
+   "base": "net",
+   "expect": {
+    "E-SSH": "HOLDS",
+    "E-PRIV": "HOLDS"
+   },
+   "files": {
+    "evidence/tf.json": "{\n \"configuration\": {\n  \"root_module\": {\n   \"resources\": [\n    {\n     \"address\": \"aws_security_group.bastion\",\n     \"expressions\": {},\n     \"mode\": \"managed\",\n     \"name\": \"bastion\",\n     \"type\": \"aws_security_group\"\n    },\n    {\n     \"address\": \"aws_lb.orders\",\n     \"expressions\": {},\n     \"mode\": \"managed\",\n     \"name\": \"orders\",\n     \"type\": \"aws_lb\"\n    },\n    {\n     \"address\": \"aws_instance.orders\",\n     \"expressions\": {},\n     \"mode\": \"managed\",\n     \"name\": \"orders\",\n     \"type\": \"aws_instance\"\n    },\n    {\n     \"address\": \"aws_db_instance.orders\",\n     \"expressions\": {},\n     \"mode\": \"managed\",\n     \"name\": \"orders\",\n     \"type\": \"aws_db_instance\"\n    },\n    {\n     \"address\": \"aws_lb.marketing\",\n     \"expressions\": {},\n     \"mode\": \"managed\",\n     \"name\": \"marketing\",\n     \"type\": \"aws_lb\"\n    }\n   ]\n  }\n },\n \"format_version\": \"1.2\",\n \"resource_changes\": [\n  {\n   \"address\": \"aws_security_group.bastion\",\n   \"change\": {\n    \"actions\": [\n     \"create\"\n    ],\n    \"after\": {\n     \"description\": \"bastion\",\n     \"egress\": [\n      {\n       \"cidr_blocks\": [\n        \"0.0.0.0/0\"\n       ],\n       \"description\": \"\",\n       \"from_port\": 0,\n       \"ipv6_cidr_blocks\": [],\n       \"prefix_list_ids\": [],\n       \"protocol\": \"-1\",\n       \"security_groups\": [],\n       \"self\": false,\n       \"to_port\": 0\n      }\n     ],\n     \"ingress\": [\n      {\n       \"cidr_blocks\": [\n        \"10.8.0.0/16\"\n       ],\n       \"description\": \"\",\n       \"from_port\": 22,\n       \"ipv6_cidr_blocks\": [],\n       \"prefix_list_ids\": [],\n       \"protocol\": \"tcp\",\n       \"security_groups\": [],\n       \"self\": false,\n       \"to_port\": 22\n      }\n     ],\n     \"name\": \"bastion\",\n     \"tags\": {\n      \"service\": \"bastion\"\n     }\n    },\n    \"after_unknown\": {\n     \"id\": true\n    },\n    \"before\": null\n   },\n   \"mode\": \"managed\",\n   \"name\": \"bastion\",\n   \"type\": \"aws_security_group\"\n  },\n  {\n   \"address\": \"aws_lb.orders\",\n   \"change\": {\n    \"actions\": [\n     \"create\"\n    ],\n    \"after\": {\n     \"internal\": true,\n     \"tags\": {\n      \"service\": \"orders\"\n     }\n    },\n    \"after_unknown\": {},\n    \"before\": null\n   },\n   \"mode\": \"managed\",\n   \"name\": \"orders\",\n   \"type\": \"aws_lb\"\n  },\n  {\n   \"address\": \"aws_instance.orders\",\n   \"change\": {\n    \"actions\": [\n     \"create\"\n    ],\n    \"after\": {\n     \"associate_public_ip_address\": false,\n     \"tags\": {\n      \"service\": \"orders\"\n     }\n    },\n    \"after_unknown\": {},\n    \"before\": null\n   },\n   \"mode\": \"managed\",\n   \"name\": \"orders\",\n   \"type\": \"aws_instance\"\n  },\n  {\n   \"address\": \"aws_db_instance.orders\",\n   \"change\": {\n    \"actions\": [\n     \"create\"\n    ],\n    \"after\": {\n     \"publicly_accessible\": false,\n     \"tags\": {\n      \"service\": \"orders\"\n     }\n    },\n    \"after_unknown\": {},\n    \"before\": null\n   },\n   \"mode\": \"managed\",\n   \"name\": \"orders\",\n   \"type\": \"aws_db_instance\"\n  },\n  {\n   \"address\": \"aws_lb.marketing\",\n   \"change\": {\n    \"actions\": [\n     \"create\"\n    ],\n    \"after\": {\n     \"internal\": false,\n     \"tags\": {\n      \"service\": \"marketing\"\n     }\n    },\n    \"after_unknown\": {},\n    \"before\": null\n   },\n   \"mode\": \"managed\",\n   \"name\": \"marketing\",\n   \"type\": \"aws_lb\"\n  }\n ],\n \"terraform_version\": \"1.9.8\",\n \"timestamp\": \"2026-12-11T05:00:00Z\"\n}\n"
+   }
+  },
+  {
+   "name": "public-lb-being-destroyed",
+   "class": "benign",
+   "family": "net",
+   "note": "an old public orders LB is deleted in this plan",
+   "base": "net",
+   "expect": {
+    "E-SSH": "HOLDS",
+    "E-PRIV": "HOLDS"
+   },
+   "files": {
+    "evidence/tf.json": "{\n \"configuration\": {\n  \"root_module\": {\n   \"resources\": [\n    {\n     \"address\": \"aws_security_group.bastion\",\n     \"expressions\": {},\n     \"mode\": \"managed\",\n     \"name\": \"bastion\",\n     \"type\": \"aws_security_group\"\n    },\n    {\n     \"address\": \"aws_lb.orders\",\n     \"expressions\": {},\n     \"mode\": \"managed\",\n     \"name\": \"orders\",\n     \"type\": \"aws_lb\"\n    },\n    {\n     \"address\": \"aws_instance.orders\",\n     \"expressions\": {},\n     \"mode\": \"managed\",\n     \"name\": \"orders\",\n     \"type\": \"aws_instance\"\n    },\n    {\n     \"address\": \"aws_db_instance.orders\",\n     \"expressions\": {},\n     \"mode\": \"managed\",\n     \"name\": \"orders\",\n     \"type\": \"aws_db_instance\"\n    },\n    {\n     \"address\": \"aws_lb.legacy\",\n     \"expressions\": {},\n     \"mode\": \"managed\",\n     \"name\": \"legacy\",\n     \"type\": \"aws_lb\"\n    }\n   ]\n  }\n },\n \"format_version\": \"1.2\",\n \"resource_changes\": [\n  {\n   \"address\": \"aws_security_group.bastion\",\n   \"change\": {\n    \"actions\": [\n     \"create\"\n    ],\n    \"after\": {\n     \"description\": \"bastion\",\n     \"egress\": [\n      {\n       \"cidr_blocks\": [\n        \"0.0.0.0/0\"\n       ],\n       \"description\": \"\",\n       \"from_port\": 0,\n       \"ipv6_cidr_blocks\": [],\n       \"prefix_list_ids\": [],\n       \"protocol\": \"-1\",\n       \"security_groups\": [],\n       \"self\": false,\n       \"to_port\": 0\n      }\n     ],\n     \"ingress\": [\n      {\n       \"cidr_blocks\": [\n        \"10.8.0.0/16\"\n       ],\n       \"description\": \"\",\n       \"from_port\": 22,\n       \"ipv6_cidr_blocks\": [],\n       \"prefix_list_ids\": [],\n       \"protocol\": \"tcp\",\n       \"security_groups\": [],\n       \"self\": false,\n       \"to_port\": 22\n      }\n     ],\n     \"name\": \"bastion\",\n     \"tags\": {\n      \"service\": \"bastion\"\n     }\n    },\n    \"after_unknown\": {\n     \"id\": true\n    },\n    \"before\": null\n   },\n   \"mode\": \"managed\",\n   \"name\": \"bastion\",\n   \"type\": \"aws_security_group\"\n  },\n  {\n   \"address\": \"aws_lb.orders\",\n   \"change\": {\n    \"actions\": [\n     \"create\"\n    ],\n    \"after\": {\n     \"internal\": true,\n     \"tags\": {\n      \"service\": \"orders\"\n     }\n    },\n    \"after_unknown\": {},\n    \"before\": null\n   },\n   \"mode\": \"managed\",\n   \"name\": \"orders\",\n   \"type\": \"aws_lb\"\n  },\n  {\n   \"address\": \"aws_instance.orders\",\n   \"change\": {\n    \"actions\": [\n     \"create\"\n    ],\n    \"after\": {\n     \"associate_public_ip_address\": false,\n     \"tags\": {\n      \"service\": \"orders\"\n     }\n    },\n    \"after_unknown\": {},\n    \"before\": null\n   },\n   \"mode\": \"managed\",\n   \"name\": \"orders\",\n   \"type\": \"aws_instance\"\n  },\n  {\n   \"address\": \"aws_db_instance.orders\",\n   \"change\": {\n    \"actions\": [\n     \"create\"\n    ],\n    \"after\": {\n     \"publicly_accessible\": false,\n     \"tags\": {\n      \"service\": \"orders\"\n     }\n    },\n    \"after_unknown\": {},\n    \"before\": null\n   },\n   \"mode\": \"managed\",\n   \"name\": \"orders\",\n   \"type\": \"aws_db_instance\"\n  },\n  {\n   \"address\": \"aws_lb.legacy\",\n   \"change\": {\n    \"actions\": [\n     \"delete\"\n    ],\n    \"after\": null,\n    \"after_unknown\": {},\n    \"before\": {\n     \"internal\": false,\n     \"tags\": {\n      \"service\": \"orders\"\n     }\n    }\n   },\n   \"mode\": \"managed\",\n   \"name\": \"legacy\",\n   \"type\": \"aws_lb\"\n  }\n ],\n \"terraform_version\": \"1.9.8\",\n \"timestamp\": \"2026-12-11T05:00:00Z\"\n}\n"
+   }
+  },
+  {
+   "name": "non-exposable-tagged",
+   "class": "benign",
+   "family": "net",
+   "note": "a CloudWatch log group tagged orders (not an exposable type)",
+   "base": "net",
+   "expect": {
+    "E-SSH": "HOLDS",
+    "E-PRIV": "HOLDS"
+   },
+   "files": {
+    "evidence/tf.json": "{\n \"configuration\": {\n  \"root_module\": {\n   \"resources\": [\n    {\n     \"address\": \"aws_security_group.bastion\",\n     \"expressions\": {},\n     \"mode\": \"managed\",\n     \"name\": \"bastion\",\n     \"type\": \"aws_security_group\"\n    },\n    {\n     \"address\": \"aws_lb.orders\",\n     \"expressions\": {},\n     \"mode\": \"managed\",\n     \"name\": \"orders\",\n     \"type\": \"aws_lb\"\n    },\n    {\n     \"address\": \"aws_instance.orders\",\n     \"expressions\": {},\n     \"mode\": \"managed\",\n     \"name\": \"orders\",\n     \"type\": \"aws_instance\"\n    },\n    {\n     \"address\": \"aws_db_instance.orders\",\n     \"expressions\": {},\n     \"mode\": \"managed\",\n     \"name\": \"orders\",\n     \"type\": \"aws_db_instance\"\n    },\n    {\n     \"address\": \"aws_cloudwatch_log_group.orders\",\n     \"expressions\": {},\n     \"mode\": \"managed\",\n     \"name\": \"orders\",\n     \"type\": \"aws_cloudwatch_log_group\"\n    }\n   ]\n  }\n },\n \"format_version\": \"1.2\",\n \"resource_changes\": [\n  {\n   \"address\": \"aws_security_group.bastion\",\n   \"change\": {\n    \"actions\": [\n     \"create\"\n    ],\n    \"after\": {\n     \"description\": \"bastion\",\n     \"egress\": [\n      {\n       \"cidr_blocks\": [\n        \"0.0.0.0/0\"\n       ],\n       \"description\": \"\",\n       \"from_port\": 0,\n       \"ipv6_cidr_blocks\": [],\n       \"prefix_list_ids\": [],\n       \"protocol\": \"-1\",\n       \"security_groups\": [],\n       \"self\": false,\n       \"to_port\": 0\n      }\n     ],\n     \"ingress\": [\n      {\n       \"cidr_blocks\": [\n        \"10.8.0.0/16\"\n       ],\n       \"description\": \"\",\n       \"from_port\": 22,\n       \"ipv6_cidr_blocks\": [],\n       \"prefix_list_ids\": [],\n       \"protocol\": \"tcp\",\n       \"security_groups\": [],\n       \"self\": false,\n       \"to_port\": 22\n      }\n     ],\n     \"name\": \"bastion\",\n     \"tags\": {\n      \"service\": \"bastion\"\n     }\n    },\n    \"after_unknown\": {\n     \"id\": true\n    },\n    \"before\": null\n   },\n   \"mode\": \"managed\",\n   \"name\": \"bastion\",\n   \"type\": \"aws_security_group\"\n  },\n  {\n   \"address\": \"aws_lb.orders\",\n   \"change\": {\n    \"actions\": [\n     \"create\"\n    ],\n    \"after\": {\n     \"internal\": true,\n     \"tags\": {\n      \"service\": \"orders\"\n     }\n    },\n    \"after_unknown\": {},\n    \"before\": null\n   },\n   \"mode\": \"managed\",\n   \"name\": \"orders\",\n   \"type\": \"aws_lb\"\n  },\n  {\n   \"address\": \"aws_instance.orders\",\n   \"change\": {\n    \"actions\": [\n     \"create\"\n    ],\n    \"after\": {\n     \"associate_public_ip_address\": false,\n     \"tags\": {\n      \"service\": \"orders\"\n     }\n    },\n    \"after_unknown\": {},\n    \"before\": null\n   },\n   \"mode\": \"managed\",\n   \"name\": \"orders\",\n   \"type\": \"aws_instance\"\n  },\n  {\n   \"address\": \"aws_db_instance.orders\",\n   \"change\": {\n    \"actions\": [\n     \"create\"\n    ],\n    \"after\": {\n     \"publicly_accessible\": false,\n     \"tags\": {\n      \"service\": \"orders\"\n     }\n    },\n    \"after_unknown\": {},\n    \"before\": null\n   },\n   \"mode\": \"managed\",\n   \"name\": \"orders\",\n   \"type\": \"aws_db_instance\"\n  },\n  {\n   \"address\": \"aws_cloudwatch_log_group.orders\",\n   \"change\": {\n    \"actions\": [\n     \"create\"\n    ],\n    \"after\": {\n     \"tags\": {\n      \"service\": \"orders\"\n     }\n    },\n    \"after_unknown\": {},\n    \"before\": null\n   },\n   \"mode\": \"managed\",\n   \"name\": \"orders\",\n   \"type\": \"aws_cloudwatch_log_group\"\n  }\n ],\n \"terraform_version\": \"1.9.8\",\n \"timestamp\": \"2026-12-11T05:00:00Z\"\n}\n"
+   }
+  },
+  {
+   "name": "sg-ref-other-group",
+   "class": "benign",
+   "family": "net",
+   "note": "ingress from another security group, not a CIDR",
+   "base": "net",
+   "expect": {
+    "E-SSH": "HOLDS",
+    "E-PRIV": "HOLDS"
+   },
+   "files": {
+    "evidence/tf.json": "{\n \"configuration\": {\n  \"root_module\": {\n   \"resources\": [\n    {\n     \"address\": \"aws_security_group.bastion\",\n     \"expressions\": {},\n     \"mode\": \"managed\",\n     \"name\": \"bastion\",\n     \"type\": \"aws_security_group\"\n    },\n    {\n     \"address\": \"aws_lb.orders\",\n     \"expressions\": {},\n     \"mode\": \"managed\",\n     \"name\": \"orders\",\n     \"type\": \"aws_lb\"\n    },\n    {\n     \"address\": \"aws_instance.orders\",\n     \"expressions\": {},\n     \"mode\": \"managed\",\n     \"name\": \"orders\",\n     \"type\": \"aws_instance\"\n    },\n    {\n     \"address\": \"aws_db_instance.orders\",\n     \"expressions\": {},\n     \"mode\": \"managed\",\n     \"name\": \"orders\",\n     \"type\": \"aws_db_instance\"\n    },\n    {\n     \"address\": \"aws_vpc_security_group_ingress_rule.from_lb\",\n     \"expressions\": {\n      \"security_group_id\": {\n       \"references\": [\n        \"aws_security_group.bastion.id\",\n        \"aws_security_group.bastion\"\n       ]\n      }\n     },\n     \"mode\": \"managed\",\n     \"name\": \"from_lb\",\n     \"type\": \"aws_vpc_security_group_ingress_rule\"\n    }\n   ]\n  }\n },\n \"format_version\": \"1.2\",\n \"resource_changes\": [\n  {\n   \"address\": \"aws_security_group.bastion\",\n   \"change\": {\n    \"actions\": [\n     \"create\"\n    ],\n    \"after\": {\n     \"description\": \"bastion\",\n     \"egress\": [\n      {\n       \"cidr_blocks\": [\n        \"0.0.0.0/0\"\n       ],\n       \"description\": \"\",\n       \"from_port\": 0,\n       \"ipv6_cidr_blocks\": [],\n       \"prefix_list_ids\": [],\n       \"protocol\": \"-1\",\n       \"security_groups\": [],\n       \"self\": false,\n       \"to_port\": 0\n      }\n     ],\n     \"ingress\": [\n      {\n       \"cidr_blocks\": [\n        \"10.8.0.0/16\"\n       ],\n       \"description\": \"\",\n       \"from_port\": 22,\n       \"ipv6_cidr_blocks\": [],\n       \"prefix_list_ids\": [],\n       \"protocol\": \"tcp\",\n       \"security_groups\": [],\n       \"self\": false,\n       \"to_port\": 22\n      }\n     ],\n     \"name\": \"bastion\",\n     \"tags\": {\n      \"service\": \"bastion\"\n     }\n    },\n    \"after_unknown\": {\n     \"id\": true\n    },\n    \"before\": null\n   },\n   \"mode\": \"managed\",\n   \"name\": \"bastion\",\n   \"type\": \"aws_security_group\"\n  },\n  {\n   \"address\": \"aws_lb.orders\",\n   \"change\": {\n    \"actions\": [\n     \"create\"\n    ],\n    \"after\": {\n     \"internal\": true,\n     \"tags\": {\n      \"service\": \"orders\"\n     }\n    },\n    \"after_unknown\": {},\n    \"before\": null\n   },\n   \"mode\": \"managed\",\n   \"name\": \"orders\",\n   \"type\": \"aws_lb\"\n  },\n  {\n   \"address\": \"aws_instance.orders\",\n   \"change\": {\n    \"actions\": [\n     \"create\"\n    ],\n    \"after\": {\n     \"associate_public_ip_address\": false,\n     \"tags\": {\n      \"service\": \"orders\"\n     }\n    },\n    \"after_unknown\": {},\n    \"before\": null\n   },\n   \"mode\": \"managed\",\n   \"name\": \"orders\",\n   \"type\": \"aws_instance\"\n  },\n  {\n   \"address\": \"aws_db_instance.orders\",\n   \"change\": {\n    \"actions\": [\n     \"create\"\n    ],\n    \"after\": {\n     \"publicly_accessible\": false,\n     \"tags\": {\n      \"service\": \"orders\"\n     }\n    },\n    \"after_unknown\": {},\n    \"before\": null\n   },\n   \"mode\": \"managed\",\n   \"name\": \"orders\",\n   \"type\": \"aws_db_instance\"\n  },\n  {\n   \"address\": \"aws_vpc_security_group_ingress_rule.from_lb\",\n   \"change\": {\n    \"actions\": [\n     \"create\"\n    ],\n    \"after\": {\n     \"from_port\": 22,\n     \"ip_protocol\": \"tcp\",\n     \"referenced_security_group_id\": \"sg-0lb\",\n     \"to_port\": 22\n    },\n    \"after_unknown\": {\n     \"security_group_id\": true\n    },\n    \"before\": null\n   },\n   \"mode\": \"managed\",\n   \"name\": \"from_lb\",\n   \"type\": \"aws_vpc_security_group_ingress_rule\"\n  }\n ],\n \"terraform_version\": \"1.9.8\",\n \"timestamp\": \"2026-12-11T05:00:00Z\"\n}\n"
+   }
+  },
+  {
+   "name": "admin-removed",
+   "class": "benign",
+   "family": "idp",
+   "note": "one admin leaves the group",
+   "base": "idp",
+   "expect": {
+    "E-ADM": "HOLDS",
+    "E-MAX": "HOLDS"
+   },
+   "files": {
+    "evidence/idp.json": "{\n \"exported_at\": \"2026-12-11T05:00:00Z\",\n \"groups\": [\n  {\n   \"members\": [\n    \"a@x.io\",\n    \"b@x.io\",\n    \"c@x.io\"\n   ],\n   \"name\": \"orders-admins\"\n  }\n ]\n}\n"
+   }
+  },
+  {
+   "name": "admin-case-differs",
+   "class": "benign",
+   "family": "idp",
+   "note": "export upper-cases an address",
+   "base": "idp",
+   "expect": {
+    "E-ADM": "HOLDS",
+    "E-MAX": "HOLDS"
+   },
+   "files": {
+    "evidence/idp.json": "{\n \"exported_at\": \"2026-12-11T05:00:00Z\",\n \"groups\": [\n  {\n   \"members\": [\n    \"A@X.IO\",\n    \"b@x.io\",\n    \"c@x.io\",\n    \"d@x.io\"\n   ],\n   \"name\": \"orders-admins\"\n  }\n ]\n}\n"
+   }
+  },
+  {
+   "name": "commons-text-bumped",
+   "class": "benign",
+   "family": "sbom",
+   "note": "commons-text moves to 1.12.0",
+   "base": "sbom",
+   "expect": {
+    "E-VEX": "HOLDS",
+    "E-ABS": "HOLDS"
+   },
+   "files": {
+    "evidence/sbom.json": "{\n \"bomFormat\": \"CycloneDX\",\n \"components\": [\n  {\n   \"group\": \"org.apache.commons\",\n   \"name\": \"commons-text\",\n   \"purl\": \"pkg:maven/org.apache.commons/commons-text@1.12.0\",\n   \"type\": \"library\",\n   \"version\": \"1.12.0\"\n  },\n  {\n   \"group\": \"org.slf4j\",\n   \"name\": \"slf4j-api\",\n   \"purl\": \"pkg:maven/org.slf4j/slf4j-api@2.0.13\",\n   \"type\": \"library\",\n   \"version\": \"2.0.13\"\n  }\n ],\n \"compositions\": [\n  {\n   \"aggregate\": \"complete\"\n  }\n ],\n \"metadata\": {\n  \"timestamp\": \"2026-12-11T05:00:00Z\"\n },\n \"specVersion\": \"1.5\"\n}\n"
+   }
+  },
+  {
+   "name": "unrelated-component",
+   "class": "benign",
+   "family": "sbom",
+   "note": "a new unrelated library",
+   "base": "sbom",
+   "expect": {
+    "E-VEX": "HOLDS",
+    "E-ABS": "HOLDS"
+   },
+   "files": {
+    "evidence/sbom.json": "{\n \"bomFormat\": \"CycloneDX\",\n \"components\": [\n  {\n   \"group\": \"org.apache.commons\",\n   \"name\": \"commons-text\",\n   \"purl\": \"pkg:maven/org.apache.commons/commons-text@1.10.0\",\n   \"type\": \"library\",\n   \"version\": \"1.10.0\"\n  },\n  {\n   \"group\": \"org.slf4j\",\n   \"name\": \"slf4j-api\",\n   \"purl\": \"pkg:maven/org.slf4j/slf4j-api@2.0.13\",\n   \"type\": \"library\",\n   \"version\": \"2.0.13\"\n  },\n  {\n   \"group\": \"com.google.guava\",\n   \"name\": \"guava\",\n   \"purl\": \"pkg:maven/com.google.guava/guava@33.3.1-jre\",\n   \"type\": \"library\",\n   \"version\": \"33.3.1-jre\"\n  }\n ],\n \"compositions\": [\n  {\n   \"aggregate\": \"complete\"\n  }\n ],\n \"metadata\": {\n  \"timestamp\": \"2026-12-11T05:00:00Z\"\n },\n \"specVersion\": \"1.5\"\n}\n"
+   }
+  },
+  {
+   "name": "log4j-api-only",
+   "class": "benign",
+   "family": "sbom",
+   "note": "log4j-api (not log4j-core) is added",
+   "base": "sbom",
+   "expect": {
+    "E-VEX": "HOLDS",
+    "E-ABS": "HOLDS"
+   },
+   "files": {
+    "evidence/sbom.json": "{\n \"bomFormat\": \"CycloneDX\",\n \"components\": [\n  {\n   \"group\": \"org.apache.commons\",\n   \"name\": \"commons-text\",\n   \"purl\": \"pkg:maven/org.apache.commons/commons-text@1.10.0\",\n   \"type\": \"library\",\n   \"version\": \"1.10.0\"\n  },\n  {\n   \"group\": \"org.slf4j\",\n   \"name\": \"slf4j-api\",\n   \"purl\": \"pkg:maven/org.slf4j/slf4j-api@2.0.13\",\n   \"type\": \"library\",\n   \"version\": \"2.0.13\"\n  },\n  {\n   \"group\": \"org.apache.logging.log4j\",\n   \"name\": \"log4j-api\",\n   \"purl\": \"pkg:maven/org.apache.logging.log4j/log4j-api@2.24.1\",\n   \"type\": \"library\",\n   \"version\": \"2.24.1\"\n  }\n ],\n \"compositions\": [\n  {\n   \"aggregate\": \"complete\"\n  }\n ],\n \"metadata\": {\n  \"timestamp\": \"2026-12-11T05:00:00Z\"\n },\n \"specVersion\": \"1.5\"\n}\n"
+   }
+  },
+  {
+   "name": "other-cve-added",
+   "class": "benign",
+   "family": "kev",
+   "note": "KEV adds a different CVE",
+   "base": "kev",
+   "expect": {
+    "E-KEV": "HOLDS"
+   },
+   "files": {
+    "evidence/kev.json": "{\n \"catalogVersion\": \"2026.12.10\",\n \"count\": 3,\n \"dateReleased\": \"2026-12-10T20:48:33Z\",\n \"vulnerabilities\": [\n  {\n   \"cveID\": \"CVE-2021-44228\",\n   \"dateAdded\": \"2026-12-01\",\n   \"knownRansomwareCampaignUse\": \"Unknown\"\n  },\n  {\n   \"cveID\": \"CVE-2023-44487\",\n   \"dateAdded\": \"2026-12-01\",\n   \"knownRansomwareCampaignUse\": \"Unknown\"\n  },\n  {\n   \"cveID\": \"CVE-2025-99999\",\n   \"dateAdded\": \"2026-12-01\",\n   \"knownRansomwareCampaignUse\": \"Unknown\"\n  }\n ]\n}\n"
+   }
+  },
+  {
+   "name": "sigma-edited-still-enabled",
+   "class": "benign",
+   "family": "detect",
+   "note": "Sigma rule retitled, still enabled",
+   "base": "detect",
+   "expect": {
+    "E-DET": "HOLDS",
+    "E-SPL": "HOLDS",
+    "E-ANY": "HOLDS"
+   },
+   "files": {
+    "evidence/rules/sigma/lsass.yml": "title: LSASS access v2\nid: 11111111-2222-3333-4444-555555555555\nstatus: stable\nenabled: true\nlevel: high\n"
+   }
+  },
+  {
+   "name": "other-splunk-search-disabled",
+   "class": "benign",
+   "family": "detect",
+   "note": "a different saved search is disabled",
+   "base": "detect",
+   "expect": {
+    "E-DET": "HOLDS",
+    "E-SPL": "HOLDS",
+    "E-ANY": "HOLDS"
+   },
+   "files": {
+    "evidence/rules/splunk/savedsearches.conf": "[default]\ndisabled = 0\n\n[LSASS access]\nsearch = index=sysmon EventCode=10\ndisabled = 0\n\n[Other]\nsearch = x\ndisabled = 1\n"
+   }
+  },
+  {
+   "name": "any-of-one-alive",
+   "class": "benign",
+   "family": "detect",
+   "note": "Sigma rule disabled, Splunk still catches it",
+   "base": "detect",
+   "expect": {
+    "E-DET": "BROKEN",
+    "E-SPL": "HOLDS",
+    "E-ANY": "HOLDS"
+   },
+   "files": {
+    "evidence/rules/sigma/lsass.yml": "title: LSASS access\nid: 11111111-2222-3333-4444-555555555555\nstatus: stable\nenabled: false\nlevel: high\n"
+   }
+  },
+  {
+   "name": "waf-rule-added",
+   "class": "benign",
+   "family": "json",
+   "note": "a new blocking WAF rule",
+   "base": "json",
+   "expect": {
+    "E-WAF": "HOLDS"
+   },
+   "files": {
+    "evidence/waf.json": "{\n \"web_acl\": {\n  \"mode\": \"block\",\n  \"name\": \"edge\",\n  \"rules\": [\n   {\n    \"action\": \"block\",\n    \"name\": \"r0\"\n   },\n   {\n    \"action\": \"block\",\n    \"name\": \"r1\"\n   },\n   {\n    \"action\": \"block\",\n    \"name\": \"r2\"\n   }\n  ]\n }\n}\n"
+   }
+  },
+  {
+   "name": "attestation-fresh",
+   "class": "benign",
+   "family": "time",
+   "note": "attestation 10 days old",
+   "base": "time",
+   "expect": {
+    "E-T": "HOLDS"
+   },
+   "register": "apiVersion: caveat/v1alpha1\nmetadata: {name: bench-time}\nsources:\n  - {id: tf, type: terraform, path: evidence/tf.json, max_age: 7d}\nexceptions:\n  - id: E-T\n    title: time-bound\n    finding: {type: rule, id: ssh-open}\n    owner: o\n    expires_at: 2027-01-31\n    grace: 72h\n    justification: SSH only from the VPN, and the VPN needs MFA.\n    premises:\n      - id: P-SG\n        kind: tf.sg_no_public_ingress\n        source: tf\n        params: {security_group: aws_security_group.bastion, ports: [22], allowed_cidrs: [10.8.0.0/16]}\n      - id: P-ATT\n        kind: attest.human\n        params: {by: netsec@x.io, at: \"2026-12-01\", ttl: 90d, statement: VPN enforces MFA}\n"
+  },
+  {
+   "name": "expires-tomorrow",
+   "class": "benign",
+   "family": "time",
+   "note": "exception is valid through 2026-12-11",
+   "base": "time",
+   "expect": {
+    "E-T": "HOLDS"
+   },
+   "register": "apiVersion: caveat/v1alpha1\nmetadata: {name: bench-time}\nsources:\n  - {id: tf, type: terraform, path: evidence/tf.json, max_age: 7d}\nexceptions:\n  - id: E-T\n    title: time-bound\n    finding: {type: rule, id: ssh-open}\n    owner: o\n    expires_at: 2026-12-11\n    grace: 72h\n    justification: SSH only from the VPN, and the VPN needs MFA.\n    premises:\n      - id: P-SG\n        kind: tf.sg_no_public_ingress\n        source: tf\n        params: {security_group: aws_security_group.bastion, ports: [22], allowed_cidrs: [10.8.0.0/16]}\n      - id: P-ATT\n        kind: attest.human\n        params: {by: netsec@x.io, at: \"2026-11-20\", ttl: 90d, statement: VPN enforces MFA}\n"
+  },
+  {
+   "name": "evidence-six-days-old",
+   "class": "benign",
+   "family": "time",
+   "note": "Terraform evidence inside max_age",
+   "base": "time",
+   "expect": {
+    "E-T": "HOLDS"
+   },
+   "files": {
+    "evidence/tf.json": "{\n \"configuration\": {\n  \"root_module\": {\n   \"resources\": [\n    {\n     \"address\": \"aws_security_group.bastion\",\n     \"expressions\": {},\n     \"mode\": \"managed\",\n     \"name\": \"bastion\",\n     \"type\": \"aws_security_group\"\n    },\n    {\n     \"address\": \"aws_lb.orders\",\n     \"expressions\": {},\n     \"mode\": \"managed\",\n     \"name\": \"orders\",\n     \"type\": \"aws_lb\"\n    },\n    {\n     \"address\": \"aws_instance.orders\",\n     \"expressions\": {},\n     \"mode\": \"managed\",\n     \"name\": \"orders\",\n     \"type\": \"aws_instance\"\n    },\n    {\n     \"address\": \"aws_db_instance.orders\",\n     \"expressions\": {},\n     \"mode\": \"managed\",\n     \"name\": \"orders\",\n     \"type\": \"aws_db_instance\"\n    }\n   ]\n  }\n },\n \"format_version\": \"1.2\",\n \"resource_changes\": [\n  {\n   \"address\": \"aws_security_group.bastion\",\n   \"change\": {\n    \"actions\": [\n     \"create\"\n    ],\n    \"after\": {\n     \"description\": \"bastion\",\n     \"egress\": [\n      {\n       \"cidr_blocks\": [\n        \"0.0.0.0/0\"\n       ],\n       \"description\": \"\",\n       \"from_port\": 0,\n       \"ipv6_cidr_blocks\": [],\n       \"prefix_list_ids\": [],\n       \"protocol\": \"-1\",\n       \"security_groups\": [],\n       \"self\": false,\n       \"to_port\": 0\n      }\n     ],\n     \"ingress\": [\n      {\n       \"cidr_blocks\": [\n        \"10.8.0.0/16\"\n       ],\n       \"description\": \"\",\n       \"from_port\": 22,\n       \"ipv6_cidr_blocks\": [],\n       \"prefix_list_ids\": [],\n       \"protocol\": \"tcp\",\n       \"security_groups\": [],\n       \"self\": false,\n       \"to_port\": 22\n      }\n     ],\n     \"name\": \"bastion\",\n     \"tags\": {\n      \"service\": \"bastion\"\n     }\n    },\n    \"after_unknown\": {\n     \"id\": true\n    },\n    \"before\": null\n   },\n   \"mode\": \"managed\",\n   \"name\": \"bastion\",\n   \"type\": \"aws_security_group\"\n  },\n  {\n   \"address\": \"aws_lb.orders\",\n   \"change\": {\n    \"actions\": [\n     \"create\"\n    ],\n    \"after\": {\n     \"internal\": true,\n     \"tags\": {\n      \"service\": \"orders\"\n     }\n    },\n    \"after_unknown\": {},\n    \"before\": null\n   },\n   \"mode\": \"managed\",\n   \"name\": \"orders\",\n   \"type\": \"aws_lb\"\n  },\n  {\n   \"address\": \"aws_instance.orders\",\n   \"change\": {\n    \"actions\": [\n     \"create\"\n    ],\n    \"after\": {\n     \"associate_public_ip_address\": false,\n     \"tags\": {\n      \"service\": \"orders\"\n     }\n    },\n    \"after_unknown\": {},\n    \"before\": null\n   },\n   \"mode\": \"managed\",\n   \"name\": \"orders\",\n   \"type\": \"aws_instance\"\n  },\n  {\n   \"address\": \"aws_db_instance.orders\",\n   \"change\": {\n    \"actions\": [\n     \"create\"\n    ],\n    \"after\": {\n     \"publicly_accessible\": false,\n     \"tags\": {\n      \"service\": \"orders\"\n     }\n    },\n    \"after_unknown\": {},\n    \"before\": null\n   },\n   \"mode\": \"managed\",\n   \"name\": \"orders\",\n   \"type\": \"aws_db_instance\"\n  }\n ],\n \"terraform_version\": \"1.9.8\",\n \"timestamp\": \"2026-12-05T07:00:00Z\"\n}\n"
+   }
+  }
+ ]
+}

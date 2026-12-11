@@ -1,0 +1,10 @@
+Caveat dev · acme-payments risk register (demo) · 6 exception(s) · evaluated 2026-12-11T06:00:00Z
+
+  ✔ HOLDS      RA-101  Log4Shell on orders-api accepted until the Java 21 migration  [critical]
+  ✔ HOLDS      RA-102  SSH open on the bastion host  [high]
+  ✔ HOLDS      RA-103  Missing authorization check on /admin/export  [critical]
+  ✔ HOLDS      RA-104  Text4Shell reported in billing-service image  [high]
+  ✔ HOLDS      RA-105  Suppressed "encoded PowerShell" alerts on build agents  [high]
+  ✔ HOLDS      RA-106  libxml2 CVE-2025-32414 on report-worker deferred  [medium]
+
+  6 exception(s): 6 hold, 0 broken, 0 unverified, 0 expired → every accepted risk still stands on its excuse

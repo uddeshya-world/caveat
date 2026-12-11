@@ -1,0 +1,3 @@
+Caveat diff · pending change in tf=examples/demo/evidence/terraform-main.plan.json
+
+  ✔ this change does not affect any premise an accepted risk rests on

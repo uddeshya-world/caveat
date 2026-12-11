@@ -1,0 +1,23 @@
+Caveat dev · acme-payments risk register (demo) · 6 exception(s) · evaluated 2026-12-11T06:00:00Z
+
+  ✘ BROKEN     RA-101  Log4Shell on orders-api accepted until the Java 21 migration  [critical]
+      excuse: "orders-api still ships log4j-core 2.14.1, but it is internal only. No internet traffic can reach it, so an attacker cannot send it a JNDI lookup string."
+      ✘ P-ORDERS-PRIVATE  tf.resource_private
+          aws_lb.partner_dashboard is internet-facing (new in this plan): internal = false
+          evidence: examples/demo/evidence/terraform-pr214.plan.json  sha256:3fb1deec6877  resource_changes["aws_lb.partner_dashboard"].change.after [internal = false]
+  ✘ BROKEN     RA-102  SSH open on the bastion host  [high]
+      excuse: "Port 22 is open on the bastion, but only to the corporate VPN range 10.8.0.0/16, and the VPN requires MFA."
+      ✘ P-BASTION-VPN-ONLY  tf.sg_no_public_ingress
+          aws_security_group_rule.vendor_debug_ssh opens 22/tcp to 0.0.0.0/0
+          evidence: examples/demo/evidence/terraform-pr214.plan.json  sha256:3fb1deec6877  resource_changes["aws_security_group_rule.vendor_debug_ssh"].change.after [0.0.0.0/0]
+  ✘ BROKEN     RA-103  Missing authorization check on /admin/export  [critical]
+      excuse: "The audit marked this finding conditional (\"Holds if: the admin API is reachable from outside the corporate network\"). It is not: the admin API is internal only and only the four on-call SREs are in the orders-admins group."
+      ✘ P-ORDERS-PRIVATE  tf.resource_private
+          aws_lb.partner_dashboard is internet-facing (new in this plan): internal = false
+          evidence: examples/demo/evidence/terraform-pr214.plan.json  sha256:3fb1deec6877  resource_changes["aws_lb.partner_dashboard"].change.after [internal = false]
+  ✔ HOLDS      RA-104  Text4Shell reported in billing-service image  [high]
+  ✔ HOLDS      RA-105  Suppressed "encoded PowerShell" alerts on build agents  [high]
+  ✔ HOLDS      RA-106  libxml2 CVE-2025-32414 on report-worker deferred  [medium]
+
+  6 exception(s): 3 hold, 3 broken, 0 unverified, 0 expired → 3 risk(s) must be reopened
+  premise P-ORDERS-PRIVATE is broken and 2 exceptions rest on it (RA-101, RA-103)

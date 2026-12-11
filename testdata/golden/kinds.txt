@@ -1,0 +1,22 @@
+attest.human               source: (none)          
+    A named person attests to a fact no collector can check. Valid for at most 90 days; when it lapses the premise is unknown, never true.
+detect.rule_enabled        source: detection-rules 
+    A detection rule (Sigma YAML, Elastic rule JSON, or Splunk savedsearches.conf stanza) exists, is enabled and is not deprecated. Matches id, rule_id, name, title or stanza; set format to scope a name shared across tools.
+idp.group_max_members      source: idp-groups      
+    An identity-provider group has at most N members.
+idp.group_members_subset   source: idp-groups      
+    Every member of an identity-provider group is on an allow list ("only these admins").
+json.assert                source: json            
+    A JSONPath-style query over any JSON file satisfies an operator, for all (default) or any matched values. Escape hatch for exports Caveat has no typed kind for yet (WAF mode, MFA policy, CSPM export, Steampipe output).
+kev.not_listed             source: kev             
+    A CVE is not in CISA's Known Exploited Vulnerabilities catalog ("no known exploitation").
+sbom.component_absent      source: cyclonedx       
+    A component (by purl without version, or name and optional group) is not in the SBOM. Needs a complete SBOM.
+sbom.version_not_in        source: cyclonedx       
+    No copy of a component in the SBOM has a version inside a vulnerable range (e.g. ">=2.0.0-beta9 <2.15.0").
+tf.attr_equals             source: terraform         [enforce: rego]
+    A resource attribute (dot path, [n] for list index) equals a value after the planned change.
+tf.resource_private        source: terraform         [enforce: rego]
+    A resource (by address) or every exposable resource carrying the given tags is not internet-facing: load balancers internal, no public IP, RDS not publicly accessible, EKS endpoint private, S3 public access fully blocked, Lambda URLs IAM-only, API Gateway private.
+tf.sg_no_public_ingress    source: terraform         [enforce: rego]
+    An AWS security group admits ingress (on the given ports) only from allowed CIDRs. Covers inline ingress blocks, aws_security_group_rule and aws_vpc_security_group_ingress_rule, IPv4 and IPv6.

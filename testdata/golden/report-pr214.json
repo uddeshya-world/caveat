@@ -1,0 +1,501 @@
+{
+  "tool": "caveat/dev",
+  "evaluated_at": "2026-12-11T06:00:00Z",
+  "register": {
+    "name": "acme-payments risk register (demo)",
+    "path": "examples/demo/caveat.yaml",
+    "sha256": "sha256:a11ac8f038711e3f922f48149cca8e2035864cd9af6827c030c9713e2f1955e6"
+  },
+  "summary": {
+    "total": 6,
+    "holds": 3,
+    "broken": 3,
+    "unverified": 0,
+    "expired": 0,
+    "reopened": 3
+  },
+  "sources": [
+    {
+      "id": "tf",
+      "type": "terraform",
+      "path": "examples/demo/evidence/terraform-pr214.plan.json",
+      "sha256": "sha256:3fb1deec6877458956eadedd106e6becc85c5d198892346cab012737a2919ccb",
+      "observed_at": "2026-12-11T05:44:12Z",
+      "complete": false,
+      "status": "ok"
+    },
+    {
+      "id": "okta",
+      "type": "idp-groups",
+      "path": "examples/demo/evidence/okta-groups.json",
+      "sha256": "sha256:86b32a6669b49f51cab7839a7c34af197b25b8a998ef4e072d0955ec28321f88",
+      "observed_at": "2026-12-11T05:30:00Z",
+      "complete": false,
+      "status": "ok"
+    },
+    {
+      "id": "sbom-billing",
+      "type": "cyclonedx",
+      "path": "examples/demo/evidence/sbom-billing.cdx.json",
+      "sha256": "sha256:c5866107cb5eb910837283168db327b6e6e7cca2d6a04a133bbea8fde9a735bc",
+      "observed_at": "2026-12-10T22:15:00Z",
+      "complete": true,
+      "status": "ok"
+    },
+    {
+      "id": "kev",
+      "type": "kev",
+      "path": "examples/demo/evidence/kev.json",
+      "sha256": "sha256:3753f7a53e2c032812b82e8ba137e4be7b97785ac9fa0c7f10cc93a9c2efd97f",
+      "observed_at": "2026-12-10T20:48:33Z",
+      "complete": false,
+      "status": "ok"
+    },
+    {
+      "id": "detections",
+      "type": "detection-rules",
+      "path": "examples/demo/evidence/rules",
+      "sha256": "sha256:5f73de889a9ebfb0660040f14452cfdcc51f0e208c1189b8e7fccb36dfe4229b",
+      "complete": true,
+      "status": "ok"
+    }
+  ],
+  "exceptions": [
+    {
+      "id": "RA-101",
+      "title": "Log4Shell on orders-api accepted until the Java 21 migration",
+      "type": "vex_not_affected",
+      "finding": {
+        "type": "cve",
+        "id": "CVE-2021-44228",
+        "asset": "orders-api",
+        "tool": "trivy"
+      },
+      "owner": "orders-team@acme.example",
+      "justification": "orders-api still ships log4j-core 2.14.1, but it is internal only. No internet traffic can reach it, so an attacker cannot send it a JNDI lookup string.\n",
+      "severity_if_broken": "critical",
+      "expires_at": "2027-03-31",
+      "status": "BROKEN",
+      "value": "false",
+      "past_grace": false,
+      "reopen": true,
+      "headline": "aws_lb.partner_dashboard is internet-facing (new in this plan): internal = false",
+      "premises": [
+        {
+          "id": "P-ORDERS-PRIVATE",
+          "kind": "tf.resource_private",
+          "source": "tf",
+          "description": "Nothing tagged service=orders is reachable from the internet (load balancers, instances, databases).",
+          "value": "false",
+          "reason": "aws_lb.partner_dashboard is internet-facing (new in this plan): internal = false",
+          "evidence": [
+            {
+              "source": "tf",
+              "path": "examples/demo/evidence/terraform-pr214.plan.json",
+              "sha256": "sha256:3fb1deec6877458956eadedd106e6becc85c5d198892346cab012737a2919ccb",
+              "pointer": "resource_changes[\"aws_lb.partner_dashboard\"].change.after",
+              "value": "internal = false"
+            }
+          ],
+          "shared": true
+        }
+      ],
+      "receipt": {
+        "engine": "caveat/dev",
+        "evaluated_at": "2026-12-11T06:00:00Z",
+        "register_sha256": "sha256:a11ac8f038711e3f922f48149cca8e2035864cd9af6827c030c9713e2f1955e6",
+        "source_sha256": {
+          "tf": "sha256:3fb1deec6877458956eadedd106e6becc85c5d198892346cab012737a2919ccb"
+        },
+        "digest": "sha256:7c2d717d54445adc8e25852308a31fd30f7823c4804e553279928b8fef394d2e"
+      },
+      "vex": {
+        "product": "pkg:oci/orders-api?repository_url=registry.acme.example/orders-api",
+        "vulnerability": "CVE-2021-44228",
+        "justification": "vulnerable_code_cannot_be_controlled_by_adversary",
+        "impact_statement": "orders-api is not reachable from the internet; attacker-controlled strings cannot reach the logger."
+      },
+      "line": 52
+    },
+    {
+      "id": "RA-102",
+      "title": "SSH open on the bastion host",
+      "type": "waiver",
+      "finding": {
+        "type": "rule",
+        "id": "aws-ec2-sg-ssh-open",
+        "asset": "bastion",
+        "tool": "prowler"
+      },
+      "owner": "platform@acme.example",
+      "justification": "Port 22 is open on the bastion, but only to the corporate VPN range 10.8.0.0/16, and the VPN requires MFA.\n",
+      "severity_if_broken": "high",
+      "expires_at": "2027-01-31",
+      "status": "BROKEN",
+      "value": "false",
+      "past_grace": false,
+      "reopen": true,
+      "headline": "aws_security_group_rule.vendor_debug_ssh opens 22/tcp to 0.0.0.0/0",
+      "premises": [
+        {
+          "id": "P-BASTION-VPN-ONLY",
+          "kind": "tf.sg_no_public_ingress",
+          "source": "tf",
+          "description": "The bastion security group admits SSH only from the VPN range, over IPv4 and IPv6.",
+          "value": "false",
+          "reason": "aws_security_group_rule.vendor_debug_ssh opens 22/tcp to 0.0.0.0/0",
+          "evidence": [
+            {
+              "source": "tf",
+              "path": "examples/demo/evidence/terraform-pr214.plan.json",
+              "sha256": "sha256:3fb1deec6877458956eadedd106e6becc85c5d198892346cab012737a2919ccb",
+              "pointer": "resource_changes[\"aws_security_group_rule.vendor_debug_ssh\"].change.after",
+              "value": "0.0.0.0/0"
+            }
+          ],
+          "shared": false
+        },
+        {
+          "id": "P-VPN-MFA",
+          "kind": "attest.human",
+          "description": "No export exists for the VPN concentrator yet, so a person attests to it.",
+          "value": "true",
+          "reason": "attested by netsec-lead@acme.example on 2026-11-20 (valid until 2027-02-18): The corporate VPN enforces phishing-resistant MFA for every user.",
+          "evidence": [
+            {
+              "source": "attestation",
+              "path": "(register)",
+              "sha256": "",
+              "value": "netsec-lead@acme.example @ 2026-11-20"
+            }
+          ],
+          "shared": false
+        }
+      ],
+      "receipt": {
+        "engine": "caveat/dev",
+        "evaluated_at": "2026-12-11T06:00:00Z",
+        "register_sha256": "sha256:a11ac8f038711e3f922f48149cca8e2035864cd9af6827c030c9713e2f1955e6",
+        "source_sha256": {
+          "tf": "sha256:3fb1deec6877458956eadedd106e6becc85c5d198892346cab012737a2919ccb"
+        },
+        "digest": "sha256:6f685b308837cb013a65cffc91300111c157c9e017060fbbc8085b8f08e2d429"
+      },
+      "line": 73
+    },
+    {
+      "id": "RA-103",
+      "title": "Missing authorization check on /admin/export",
+      "type": "risk_acceptance",
+      "finding": {
+        "type": "finding",
+        "id": "security-audit-skill: missing authz on /admin/export (conditional)",
+        "asset": "orders-api",
+        "tool": "cloudflare-security-audit-skill"
+      },
+      "owner": "orders-team@acme.example",
+      "justification": "The audit marked this finding conditional (\"Holds if: the admin API is reachable from outside the corporate network\"). It is not: the admin API is internal only and only the four on-call SREs are in the orders-admins group.\n",
+      "severity_if_broken": "critical",
+      "expires_at": "2027-02-28",
+      "status": "BROKEN",
+      "value": "false",
+      "past_grace": false,
+      "reopen": true,
+      "headline": "aws_lb.partner_dashboard is internet-facing (new in this plan): internal = false",
+      "premises": [
+        {
+          "id": "P-ORDERS-PRIVATE",
+          "kind": "tf.resource_private",
+          "source": "tf",
+          "description": "Nothing tagged service=orders is reachable from the internet (load balancers, instances, databases).",
+          "value": "false",
+          "reason": "aws_lb.partner_dashboard is internet-facing (new in this plan): internal = false",
+          "evidence": [
+            {
+              "source": "tf",
+              "path": "examples/demo/evidence/terraform-pr214.plan.json",
+              "sha256": "sha256:3fb1deec6877458956eadedd106e6becc85c5d198892346cab012737a2919ccb",
+              "pointer": "resource_changes[\"aws_lb.partner_dashboard\"].change.after",
+              "value": "internal = false"
+            }
+          ],
+          "shared": true
+        },
+        {
+          "id": "P-ORDERS-ADMINS",
+          "kind": "idp.group_members_subset",
+          "source": "okta",
+          "value": "true",
+          "reason": "all 4 member(s) of orders-admins are on the allow list",
+          "evidence": [
+            {
+              "source": "okta",
+              "path": "examples/demo/evidence/okta-groups.json",
+              "sha256": "sha256:86b32a6669b49f51cab7839a7c34af197b25b8a998ef4e072d0955ec28321f88",
+              "pointer": "groups[0].members",
+              "value": "4 members"
+            }
+          ],
+          "shared": false
+        }
+      ],
+      "receipt": {
+        "engine": "caveat/dev",
+        "evaluated_at": "2026-12-11T06:00:00Z",
+        "register_sha256": "sha256:a11ac8f038711e3f922f48149cca8e2035864cd9af6827c030c9713e2f1955e6",
+        "source_sha256": {
+          "okta": "sha256:86b32a6669b49f51cab7839a7c34af197b25b8a998ef4e072d0955ec28321f88",
+          "tf": "sha256:3fb1deec6877458956eadedd106e6becc85c5d198892346cab012737a2919ccb"
+        },
+        "digest": "sha256:96e7ac68a5d640a63b432409da8ed0ff0519272857ffe46e93a9d60491d23847"
+      },
+      "line": 103
+    },
+    {
+      "id": "RA-104",
+      "title": "Text4Shell reported in billing-service image",
+      "type": "vex_not_affected",
+      "finding": {
+        "type": "cve",
+        "id": "CVE-2022-42889",
+        "asset": "billing-service",
+        "tool": "grype"
+      },
+      "owner": "billing-team@acme.example",
+      "justification": "The scanner matched an old layer. The shipped image has commons-text 1.10.0, which is fixed, so the vulnerable code is not present.\n",
+      "severity_if_broken": "high",
+      "expires_at": "2027-06-30",
+      "status": "HOLDS",
+      "value": "true",
+      "past_grace": false,
+      "reopen": false,
+      "headline": "excuse still holds",
+      "premises": [
+        {
+          "id": "P-BILLING-COMMONS-TEXT-FIXED",
+          "kind": "sbom.version_not_in",
+          "source": "sbom-billing",
+          "value": "true",
+          "reason": "pkg:maven/org.apache.commons/commons-text: all 1 copy(ies) are outside >=1.5 <1.10.0",
+          "evidence": [
+            {
+              "source": "sbom-billing",
+              "path": "examples/demo/evidence/sbom-billing.cdx.json",
+              "sha256": "sha256:c5866107cb5eb910837283168db327b6e6e7cca2d6a04a133bbea8fde9a735bc",
+              "pointer": "components[0]",
+              "value": "commons-text@1.10.0"
+            }
+          ],
+          "shared": false
+        }
+      ],
+      "receipt": {
+        "engine": "caveat/dev",
+        "evaluated_at": "2026-12-11T06:00:00Z",
+        "register_sha256": "sha256:a11ac8f038711e3f922f48149cca8e2035864cd9af6827c030c9713e2f1955e6",
+        "source_sha256": {
+          "sbom-billing": "sha256:c5866107cb5eb910837283168db327b6e6e7cca2d6a04a133bbea8fde9a735bc"
+        },
+        "digest": "sha256:4af5503c9be82def8ca8d75ffebd1438f36e36052d187ea5302be754aaa907e6"
+      },
+      "vex": {
+        "product": "pkg:oci/billing-service?repository_url=registry.acme.example/billing-service",
+        "vulnerability": "CVE-2022-42889",
+        "justification": "vulnerable_code_not_present",
+        "impact_statement": "The image ships commons-text 1.10.0 (fixed)."
+      },
+      "line": 126
+    },
+    {
+      "id": "RA-105",
+      "title": "Suppressed \"encoded PowerShell\" alerts on build agents",
+      "type": "suppressed_alert",
+      "finding": {
+        "type": "alert",
+        "id": "win_powershell_encoded_cmd",
+        "asset": "build-agents",
+        "tool": "elastic-security"
+      },
+      "owner": "soc@acme.example",
+      "justification": "Build agents run encoded PowerShell all day, so the alert is noise. Credential theft on them is still caught by our LSASS-access detection, in Elastic (Sigma) or in Splunk.\n",
+      "severity_if_broken": "high",
+      "expires_at": "2027-02-01",
+      "status": "HOLDS",
+      "value": "true",
+      "past_grace": false,
+      "reopen": false,
+      "headline": "excuse still holds",
+      "premises": [
+        {
+          "id": "P-LSASS-SIGMA",
+          "kind": "detect.rule_enabled",
+          "source": "detections",
+          "value": "true",
+          "reason": "detection \"7c3a1c5e-9b2f-4d0a-8e61-acme00000105\" is present and enabled",
+          "evidence": [
+            {
+              "source": "detections",
+              "path": "examples/demo/evidence/rules",
+              "sha256": "sha256:5f73de889a9ebfb0660040f14452cfdcc51f0e208c1189b8e7fccb36dfe4229b",
+              "pointer": "sigma/lsass_access_non_system.yml",
+              "value": "sigma"
+            }
+          ],
+          "shared": false
+        },
+        {
+          "id": "P-LSASS-SPLUNK",
+          "kind": "detect.rule_enabled",
+          "source": "detections",
+          "value": "true",
+          "reason": "detection \"ACME - LSASS access by non-system process\" is present and enabled",
+          "evidence": [
+            {
+              "source": "detections",
+              "path": "examples/demo/evidence/rules",
+              "sha256": "sha256:5f73de889a9ebfb0660040f14452cfdcc51f0e208c1189b8e7fccb36dfe4229b",
+              "pointer": "splunk/savedsearches.conf:5",
+              "value": "splunk"
+            }
+          ],
+          "shared": false
+        }
+      ],
+      "receipt": {
+        "engine": "caveat/dev",
+        "evaluated_at": "2026-12-11T06:00:00Z",
+        "register_sha256": "sha256:a11ac8f038711e3f922f48149cca8e2035864cd9af6827c030c9713e2f1955e6",
+        "source_sha256": {
+          "detections": "sha256:5f73de889a9ebfb0660040f14452cfdcc51f0e208c1189b8e7fccb36dfe4229b"
+        },
+        "digest": "sha256:7329d4e4522a917c1401f5e31a3b5c9531ac27975d9e8fe7af9f737a33665d4e"
+      },
+      "line": 151
+    },
+    {
+      "id": "RA-106",
+      "title": "libxml2 CVE-2025-32414 on report-worker deferred",
+      "type": "wont_fix",
+      "finding": {
+        "type": "cve",
+        "id": "CVE-2025-32414",
+        "asset": "report-worker",
+        "tool": "trivy"
+      },
+      "owner": "reporting-team@acme.example",
+      "justification": "Medium severity, no known exploitation in the wild. Deferred to the Q1 base-image refresh.\n",
+      "severity_if_broken": "medium",
+      "expires_at": "2027-01-15",
+      "status": "HOLDS",
+      "value": "true",
+      "past_grace": false,
+      "reopen": false,
+      "headline": "excuse still holds",
+      "premises": [
+        {
+          "id": "P-LIBXML2-NOT-KEV",
+          "kind": "kev.not_listed",
+          "source": "kev",
+          "value": "true",
+          "reason": "CVE-2025-32414 is not in CISA KEV catalog 2026.12.10 (1825 entries)",
+          "evidence": [
+            {
+              "source": "kev",
+              "path": "examples/demo/evidence/kev.json",
+              "sha256": "sha256:3753f7a53e2c032812b82e8ba137e4be7b97785ac9fa0c7f10cc93a9c2efd97f",
+              "pointer": "vulnerabilities",
+              "value": "catalogVersion 2026.12.10"
+            }
+          ],
+          "shared": false
+        }
+      ],
+      "receipt": {
+        "engine": "caveat/dev",
+        "evaluated_at": "2026-12-11T06:00:00Z",
+        "register_sha256": "sha256:a11ac8f038711e3f922f48149cca8e2035864cd9af6827c030c9713e2f1955e6",
+        "source_sha256": {
+          "kev": "sha256:3753f7a53e2c032812b82e8ba137e4be7b97785ac9fa0c7f10cc93a9c2efd97f"
+        },
+        "digest": "sha256:b030602333c3d1bb8f0f58a206bb97de0f4d2e994e8ccd8101b358ef299b680b"
+      },
+      "line": 178
+    }
+  ],
+  "premises": [
+    {
+      "id": "P-BASTION-VPN-ONLY",
+      "kind": "tf.sg_no_public_ingress",
+      "value": "false",
+      "reason": "aws_security_group_rule.vendor_debug_ssh opens 22/tcp to 0.0.0.0/0",
+      "exceptions": [
+        "RA-102"
+      ]
+    },
+    {
+      "id": "P-BILLING-COMMONS-TEXT-FIXED",
+      "kind": "sbom.version_not_in",
+      "value": "true",
+      "reason": "pkg:maven/org.apache.commons/commons-text: all 1 copy(ies) are outside >=1.5 <1.10.0",
+      "exceptions": [
+        "RA-104"
+      ]
+    },
+    {
+      "id": "P-LIBXML2-NOT-KEV",
+      "kind": "kev.not_listed",
+      "value": "true",
+      "reason": "CVE-2025-32414 is not in CISA KEV catalog 2026.12.10 (1825 entries)",
+      "exceptions": [
+        "RA-106"
+      ]
+    },
+    {
+      "id": "P-LSASS-SIGMA",
+      "kind": "detect.rule_enabled",
+      "value": "true",
+      "reason": "detection \"7c3a1c5e-9b2f-4d0a-8e61-acme00000105\" is present and enabled",
+      "exceptions": [
+        "RA-105"
+      ]
+    },
+    {
+      "id": "P-LSASS-SPLUNK",
+      "kind": "detect.rule_enabled",
+      "value": "true",
+      "reason": "detection \"ACME - LSASS access by non-system process\" is present and enabled",
+      "exceptions": [
+        "RA-105"
+      ]
+    },
+    {
+      "id": "P-ORDERS-ADMINS",
+      "kind": "idp.group_members_subset",
+      "value": "true",
+      "reason": "all 4 member(s) of orders-admins are on the allow list",
+      "exceptions": [
+        "RA-103"
+      ]
+    },
+    {
+      "id": "P-ORDERS-PRIVATE",
+      "kind": "tf.resource_private",
+      "value": "false",
+      "reason": "aws_lb.partner_dashboard is internet-facing (new in this plan): internal = false",
+      "exceptions": [
+        "RA-101",
+        "RA-103"
+      ]
+    },
+    {
+      "id": "P-VPN-MFA",
+      "kind": "attest.human",
+      "value": "true",
+      "reason": "attested by netsec-lead@acme.example on 2026-11-20 (valid until 2027-02-18): The corporate VPN enforces phishing-resistant MFA for every user.",
+      "exceptions": [
+        "RA-102"
+      ]
+    }
+  ],
+  "input_digest": "sha256:f4ecb29ff131895263943c91b8c6a81902a675abfcdc9c0a05521676ef35b0aa"
+}

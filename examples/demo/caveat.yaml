@@ -1,0 +1,194 @@
+# Demo register for a fictional payments team. Every exception below was
+# approved on an excuse. Caveat turns each excuse into premises and checks
+# them against the evidence in ./evidence. Run `make demo` from the repo root.
+#
+# Evidence: the two Terraform plans are real `terraform show -json` output
+# from ./terraform (planned offline with mock credentials, never applied);
+# kev.json is the real CISA KEV catalog 2026.12.10; the IdP export, SBOM and
+# detection rules are hand-written demo data.
+apiVersion: caveat/v1alpha1
+metadata:
+  name: acme-payments risk register (demo)
+  owner: appsec@acme.example
+
+defaults:
+  grace: 72h
+  severity_if_broken: high
+
+sources:
+  - id: tf
+    type: terraform
+    path: evidence/terraform-main.plan.json
+    description: terraform show -json of the main branch
+    max_age: 7d
+  - id: okta
+    type: idp-groups
+    path: evidence/okta-groups.json
+    max_age: 7d
+  - id: sbom-billing
+    type: cyclonedx
+    path: evidence/sbom-billing.cdx.json
+  - id: kev
+    type: kev
+    path: evidence/kev.json
+    max_age: 7d
+  - id: detections
+    type: detection-rules
+    path: evidence/rules
+    complete: true
+    description: export of every deployed detection (Sigma for Elastic, Splunk saved searches)
+
+# Premises shared by several exceptions. When one breaks, every exception
+# resting on it reopens together.
+premises:
+  - id: P-ORDERS-PRIVATE
+    kind: tf.resource_private
+    source: tf
+    description: Nothing tagged service=orders is reachable from the internet (load balancers, instances, databases).
+    params:
+      tags: {service: orders}
+
+exceptions:
+  - id: RA-101
+    title: Log4Shell on orders-api accepted until the Java 21 migration
+    type: vex_not_affected
+    finding: {type: cve, id: CVE-2021-44228, asset: orders-api, tool: trivy}
+    owner: orders-team@acme.example
+    approved_by: ciso@acme.example
+    approved_at: 2026-11-04
+    expires_at: 2027-03-31
+    severity_if_broken: critical
+    justification: >
+      orders-api still ships log4j-core 2.14.1, but it is internal only. No
+      internet traffic can reach it, so an attacker cannot send it a JNDI
+      lookup string.
+    premises:
+      - use: P-ORDERS-PRIVATE
+    vex:
+      product: pkg:oci/orders-api?repository_url=registry.acme.example/orders-api
+      vulnerability: CVE-2021-44228
+      justification: vulnerable_code_cannot_be_controlled_by_adversary
+      impact_statement: orders-api is not reachable from the internet; attacker-controlled strings cannot reach the logger.
+
+  - id: RA-102
+    title: SSH open on the bastion host
+    type: waiver
+    finding: {type: rule, id: aws-ec2-sg-ssh-open, asset: bastion, tool: prowler}
+    owner: platform@acme.example
+    approved_by: ciso@acme.example
+    approved_at: 2026-10-15
+    expires_at: 2027-01-31
+    severity_if_broken: high
+    justification: >
+      Port 22 is open on the bastion, but only to the corporate VPN range
+      10.8.0.0/16, and the VPN requires MFA.
+    premises:
+      - id: P-BASTION-VPN-ONLY
+        kind: tf.sg_no_public_ingress
+        source: tf
+        description: The bastion security group admits SSH only from the VPN range, over IPv4 and IPv6.
+        params:
+          security_group: aws_security_group.bastion
+          ports: [22]
+          allowed_cidrs: [10.8.0.0/16]
+      - id: P-VPN-MFA
+        kind: attest.human
+        description: No export exists for the VPN concentrator yet, so a person attests to it.
+        params:
+          by: netsec-lead@acme.example
+          at: 2026-11-20
+          ttl: 90d
+          statement: The corporate VPN enforces phishing-resistant MFA for every user.
+
+  - id: RA-103
+    title: Missing authorization check on /admin/export
+    type: risk_acceptance
+    finding: {type: finding, id: "security-audit-skill: missing authz on /admin/export (conditional)", asset: orders-api, tool: cloudflare-security-audit-skill}
+    owner: orders-team@acme.example
+    approved_by: ciso@acme.example
+    approved_at: 2026-12-02
+    expires_at: 2027-02-28
+    severity_if_broken: critical
+    justification: >
+      The audit marked this finding conditional ("Holds if: the admin API is
+      reachable from outside the corporate network"). It is not: the admin
+      API is internal only and only the four on-call SREs are in the
+      orders-admins group.
+    premises:
+      - use: P-ORDERS-PRIVATE
+      - id: P-ORDERS-ADMINS
+        kind: idp.group_members_subset
+        source: okta
+        params:
+          group: orders-admins
+          allowed: [asha.rao@acme.example, ben.ortiz@acme.example, chen.li@acme.example, dana.kim@acme.example]
+
+  - id: RA-104
+    title: Text4Shell reported in billing-service image
+    type: vex_not_affected
+    finding: {type: cve, id: CVE-2022-42889, asset: billing-service, tool: grype}
+    owner: billing-team@acme.example
+    approved_by: appsec@acme.example
+    approved_at: 2026-09-12
+    expires_at: 2027-06-30
+    severity_if_broken: high
+    justification: >
+      The scanner matched an old layer. The shipped image has commons-text
+      1.10.0, which is fixed, so the vulnerable code is not present.
+    premises:
+      - id: P-BILLING-COMMONS-TEXT-FIXED
+        kind: sbom.version_not_in
+        source: sbom-billing
+        params:
+          purl: pkg:maven/org.apache.commons/commons-text
+          ranges: [">=1.5 <1.10.0"]
+    vex:
+      product: pkg:oci/billing-service?repository_url=registry.acme.example/billing-service
+      vulnerability: CVE-2022-42889
+      justification: vulnerable_code_not_present
+      impact_statement: The image ships commons-text 1.10.0 (fixed).
+
+  - id: RA-105
+    title: Suppressed "encoded PowerShell" alerts on build agents
+    type: suppressed_alert
+    finding: {type: alert, id: win_powershell_encoded_cmd, asset: build-agents, tool: elastic-security}
+    owner: soc@acme.example
+    approved_by: soc-lead@acme.example
+    approved_at: 2026-08-01
+    expires_at: 2027-02-01
+    severity_if_broken: high
+    justification: >
+      Build agents run encoded PowerShell all day, so the alert is noise.
+      Credential theft on them is still caught by our LSASS-access detection,
+      in Elastic (Sigma) or in Splunk.
+    premises:
+      - id: P-LSASS-SIGMA
+        kind: detect.rule_enabled
+        source: detections
+        params: {rule: 7c3a1c5e-9b2f-4d0a-8e61-acme00000105}
+      - id: P-LSASS-SPLUNK
+        kind: detect.rule_enabled
+        source: detections
+        params: {rule: "ACME - LSASS access by non-system process", format: splunk}
+    require:
+      any_of:
+        - premise: P-LSASS-SIGMA
+        - premise: P-LSASS-SPLUNK
+
+  - id: RA-106
+    title: libxml2 CVE-2025-32414 on report-worker deferred
+    type: wont_fix
+    finding: {type: cve, id: CVE-2025-32414, asset: report-worker, tool: trivy}
+    owner: reporting-team@acme.example
+    approved_by: appsec@acme.example
+    approved_at: 2026-11-18
+    expires_at: 2027-01-15
+    severity_if_broken: medium
+    justification: >
+      Medium severity, no known exploitation in the wild. Deferred to the
+      Q1 base-image refresh.
+    premises:
+      - id: P-LIBXML2-NOT-KEV
+        kind: kev.not_listed
+        source: kev
+        params: {cve: CVE-2025-32414}

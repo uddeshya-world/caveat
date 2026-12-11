@@ -1,0 +1,48 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        go: ["1.22.12", "stable"]
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5 # v5.5.0
+        with:
+          go-version: ${{ matrix.go }}
+      - name: install opa (pinned, checksum verified)
+        run: |
+          curl -fsSLo /usr/local/bin/opa https://openpolicyagent.org/downloads/v1.0.0/opa_linux_amd64_static
+          echo "3985fb4814b3860511beac516f59c5509eee9fdc83dbe910b67f3999f743b901  /usr/local/bin/opa" | sha256sum -c -
+          chmod +x /usr/local/bin/opa
+      - name: gofmt
+        run: test -z "$(gofmt -l .)"
+      - name: go vet
+        run: go vet ./...
+      - name: unit, evaluator, schema, golden and OPA tests
+        run: go test ./...
+      - name: register loader fuzz
+        run: go test -fuzz=FuzzParse -fuzztime=10s ./internal/register
+      - name: build
+        run: go build -o caveat ./cmd/caveat
+      - name: offline demo (HOLDS -> BROKEN)
+        run: COLOR=never ./scripts/demo.sh
+      - name: Lapse benchmark gate (fails on any false HOLDS)
+        run: ./caveat bench --strict bench/lapse.json
+      - name: self-check with the composite action
+        if: matrix.go == 'stable'
+        uses: ./
+        with:
+          register: examples/demo/caveat.yaml
+          tf-plan: examples/demo/evidence/terraform-main.plan.json
+          now: "2026-12-11T06:00:00Z"
+          build-from-source: "true"

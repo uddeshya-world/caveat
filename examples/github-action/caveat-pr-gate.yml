@@ -1,0 +1,39 @@
+# Copy to .github/workflows/caveat.yml in your infrastructure repo.
+# On every pull request that touches Terraform, plan the change and ask
+# Caveat whether it breaks the excuse behind any accepted security risk.
+name: caveat
+
+on:
+  pull_request:
+    paths: ["infra/**", "caveat.yaml"]
+  schedule:
+    - cron: "17 2 * * *" # nightly re-check of every exception against current evidence
+
+permissions:
+  contents: read
+
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+      - name: terraform plan
+        if: github.event_name == 'pull_request'
+        working-directory: infra
+        run: |
+          terraform init -input=false
+          terraform plan -input=false -out=tfplan
+          terraform show -json tfplan > ../pr.plan.json
+      - name: caveat diff (PR gate)
+        if: github.event_name == 'pull_request'
+        uses: uddeshya-world/caveat@v0.1.0
+        with:
+          register: caveat.yaml
+          tf-plan: pr.plan.json
+          fail-on: high
+      - name: caveat check (nightly)
+        if: github.event_name == 'schedule'
+        uses: uddeshya-world/caveat@v0.1.0
+        with:
+          register: caveat.yaml

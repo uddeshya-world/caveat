@@ -1,0 +1,11 @@
+apiVersion: caveat/v1alpha1
+metadata: {name: bad}
+sources: []
+exceptions:
+  - id: E-1
+    title: t
+    finding: {type: cve, id: CVE-2025-0001}
+    owner: o
+    justification: x
+    premises:
+      - {id: P-1, kind: kev.not_listed, source: kev, params: {cve: CVE-2025-0001}}

@@ -1,0 +1,210 @@
+{
+  "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
+  "runs": [
+    {
+      "results": [
+        {
+          "level": "error",
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "examples/demo/caveat.yaml"
+                },
+                "region": {
+                  "startLine": 52
+                }
+              }
+            }
+          ],
+          "message": {
+            "text": "RA-101 BROKEN (Log4Shell on orders-api accepted until the Java 21 migration): aws_lb.partner_dashboard is internet-facing (new in this plan): internal = false. Excuse was: \"orders-api still ships log4j-core 2.14.1, but it is internal only. No internet traffic can reach it, so an attacker cannot send it a JNDI lookup string.\""
+          },
+          "partialFingerprints": {
+            "caveatException/v1": "RA-101:BROKEN"
+          },
+          "properties": {
+            "finding": {
+              "type": "cve",
+              "id": "CVE-2021-44228",
+              "asset": "orders-api",
+              "tool": "trivy"
+            },
+            "receipt": "sha256:7c2d717d54445adc8e25852308a31fd30f7823c4804e553279928b8fef394d2e",
+            "severity_if_broken": "critical"
+          },
+          "relatedLocations": [
+            {
+              "id": 0,
+              "message": {
+                "text": "P-ORDERS-PRIVATE: resource_changes[\"aws_lb.partner_dashboard\"].change.after internal = false"
+              },
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "examples/demo/evidence/terraform-pr214.plan.json"
+                }
+              }
+            }
+          ],
+          "ruleId": "CAVEAT001"
+        },
+        {
+          "level": "error",
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "examples/demo/caveat.yaml"
+                },
+                "region": {
+                  "startLine": 73
+                }
+              }
+            }
+          ],
+          "message": {
+            "text": "RA-102 BROKEN (SSH open on the bastion host): aws_security_group_rule.vendor_debug_ssh opens 22/tcp to 0.0.0.0/0. Excuse was: \"Port 22 is open on the bastion, but only to the corporate VPN range 10.8.0.0/16, and the VPN requires MFA.\""
+          },
+          "partialFingerprints": {
+            "caveatException/v1": "RA-102:BROKEN"
+          },
+          "properties": {
+            "finding": {
+              "type": "rule",
+              "id": "aws-ec2-sg-ssh-open",
+              "asset": "bastion",
+              "tool": "prowler"
+            },
+            "receipt": "sha256:6f685b308837cb013a65cffc91300111c157c9e017060fbbc8085b8f08e2d429",
+            "severity_if_broken": "high"
+          },
+          "relatedLocations": [
+            {
+              "id": 0,
+              "message": {
+                "text": "P-BASTION-VPN-ONLY: resource_changes[\"aws_security_group_rule.vendor_debug_ssh\"].change.after 0.0.0.0/0"
+              },
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "examples/demo/evidence/terraform-pr214.plan.json"
+                }
+              }
+            }
+          ],
+          "ruleId": "CAVEAT001"
+        },
+        {
+          "level": "error",
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "examples/demo/caveat.yaml"
+                },
+                "region": {
+                  "startLine": 103
+                }
+              }
+            }
+          ],
+          "message": {
+            "text": "RA-103 BROKEN (Missing authorization check on /admin/export): aws_lb.partner_dashboard is internet-facing (new in this plan): internal = false. Excuse was: \"The audit marked this finding conditional (\\\"Holds if: the admin API is reachable from outside the corporate network\\\"). It is not: the admin API is internal only and only the four on-call SREs are in the orders-admins group.\""
+          },
+          "partialFingerprints": {
+            "caveatException/v1": "RA-103:BROKEN"
+          },
+          "properties": {
+            "finding": {
+              "type": "finding",
+              "id": "security-audit-skill: missing authz on /admin/export (conditional)",
+              "asset": "orders-api",
+              "tool": "cloudflare-security-audit-skill"
+            },
+            "receipt": "sha256:96e7ac68a5d640a63b432409da8ed0ff0519272857ffe46e93a9d60491d23847",
+            "severity_if_broken": "critical"
+          },
+          "relatedLocations": [
+            {
+              "id": 0,
+              "message": {
+                "text": "P-ORDERS-PRIVATE: resource_changes[\"aws_lb.partner_dashboard\"].change.after internal = false"
+              },
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "examples/demo/evidence/terraform-pr214.plan.json"
+                }
+              }
+            }
+          ],
+          "ruleId": "CAVEAT001"
+        }
+      ],
+      "tool": {
+        "driver": {
+          "informationUri": "https://github.com/uddeshya-world/caveat",
+          "name": "caveat",
+          "rules": [
+            {
+              "id": "CAVEAT001",
+              "name": "ExceptionPremiseBroken",
+              "shortDescription": {
+                "text": "An accepted risk's excuse is no longer true"
+              },
+              "fullDescription": {
+                "text": "Evidence shows a premise this security exception rests on is false. The exception no longer stands; reopen the underlying finding."
+              },
+              "helpUri": "https://github.com/uddeshya-world/caveat/blob/main/docs/premise-kinds.md",
+              "defaultConfiguration": {
+                "level": "error"
+              }
+            },
+            {
+              "id": "CAVEAT002",
+              "name": "ExceptionUnverifiable",
+              "shortDescription": {
+                "text": "An accepted risk's excuse cannot be verified"
+              },
+              "fullDescription": {
+                "text": "Evidence for a premise is missing, stale, incomplete or ambiguous past the grace period. Caveat fails closed: treat the exception as reopened until evidence proves the premise."
+              },
+              "helpUri": "https://github.com/uddeshya-world/caveat/blob/main/docs/adr/0003-evidence-rules.md",
+              "defaultConfiguration": {
+                "level": "error"
+              }
+            },
+            {
+              "id": "CAVEAT003",
+              "name": "ExceptionExpired",
+              "shortDescription": {
+                "text": "A security exception has expired"
+              },
+              "fullDescription": {
+                "text": "The exception passed its expiry date. Renew it with fresh premises or fix the finding."
+              },
+              "helpUri": "https://github.com/uddeshya-world/caveat#how-it-works",
+              "defaultConfiguration": {
+                "level": "error"
+              }
+            },
+            {
+              "id": "CAVEAT004",
+              "name": "ExceptionUnverifiedInGrace",
+              "shortDescription": {
+                "text": "An accepted risk's excuse is temporarily unverifiable"
+              },
+              "fullDescription": {
+                "text": "Evidence for a premise is missing or ambiguous, but the exception held recently and is inside its grace period."
+              },
+              "helpUri": "https://github.com/uddeshya-world/caveat/blob/main/docs/adr/0003-evidence-rules.md",
+              "defaultConfiguration": {
+                "level": "warning"
+              }
+            }
+          ],
+          "version": "dev"
+        }
+      }
+    }
+  ],
+  "version": "2.1.0"
+}

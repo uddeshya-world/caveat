@@ -1,0 +1,14 @@
+{
+  "exported_at": "2026-12-11T05:30:00Z",
+  "source": "demo export shaped like a normalised Okta group listing",
+  "groups": [
+    {
+      "name": "orders-admins",
+      "members": ["asha.rao@acme.example", "ben.ortiz@acme.example", "chen.li@acme.example", "dana.kim@acme.example"]
+    },
+    {
+      "name": "billing-admins",
+      "members": ["eve.mensah@acme.example", "farid.haddad@acme.example"]
+    }
+  ]
+}

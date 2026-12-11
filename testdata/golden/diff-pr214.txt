@@ -1,0 +1,14 @@
+Caveat diff · pending change in tf=examples/demo/evidence/terraform-pr214.plan.json
+
+  premise P-BASTION-VPN-ONLY (tf.sg_no_public_ingress): true → false
+      aws_security_group_rule.vendor_debug_ssh opens 22/tcp to 0.0.0.0/0
+      exceptions resting on it: RA-102
+  premise P-ORDERS-PRIVATE (tf.resource_private): true → false
+      aws_lb.partner_dashboard is internet-facing (new in this plan): internal = false
+      exceptions resting on it: RA-101, RA-103
+
+  BLOCKS RA-101  HOLDS → BROKEN  [critical]  Log4Shell on orders-api accepted until the Java 21 migration
+  BLOCKS RA-102  HOLDS → BROKEN  [high]  SSH open on the bastion host
+  BLOCKS RA-103  HOLDS → BROKEN  [critical]  Missing authorization check on /admin/export
+
+  This change would silently invalidate accepted risks. Fix the change, or re-approve the exceptions with new premises.
